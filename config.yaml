@@ -1,0 +1,8 @@
+bat_list: "phyllostomid_bats.list"
+regions_path: "/projects/project-aschleiter/viruses/bats/regions_for_mapping_no_toga2/"
+outgroup: "HLnocLep2"
+
+python_script: "/projects/project-aschleiter/src/master_scripts/find_best_chain_and_indel_coordinates.py"
+chain_dir: "/projects/project-aschleiter/viruses/bats/chains"
+
+split_size: 50
