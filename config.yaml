@@ -1,4 +1,4 @@
-bat_list: "phyllostomid_bats.list"
+bat_list: "/projects/project-aschleiter/viruses/bats/phyllostomid_bats.list"
 regions_path: "/projects/project-aschleiter/viruses/bats/regions_for_mapping_no_toga2/"
 outgroup: "HLnocLep2"
 
@@ -6,3 +6,5 @@ python_script: "/projects/project-aschleiter/src/master_scripts/find_best_chain_
 chain_dir: "/projects/project-aschleiter/viruses/bats/chains"
 
 split_size: 50
+use_internal_chain: true
+internal_chain_root: "/projects/hillerlab/genome/gbdb-HL"
