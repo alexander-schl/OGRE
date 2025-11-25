@@ -88,7 +88,7 @@ def apply_node_styles(tree):
 #             node.add_face(TextFace(label, fsize=10, fgcolor="blue"), column=0, position="branch-top")
 #
 #     return results
-def prepare_insertions(input_file):
+def prepare_insertions(input_file, evalue):
     with open(input_file) as file:
         lines = file.read().splitlines()
         lines = [l.strip() for l in lines]
@@ -101,6 +101,8 @@ def prepare_insertions(input_file):
         header_queries = [x.split("_")[0] for x in header_queries if x.endswith("_indel_presence")]
     indel_outcomes = []
     for line in lines[1:]:  # skip header
+        if float(line[1]) > evalue:
+            continue
         indel_presence_line = []
         for v in line:
             # filter every line for indel outcomes
@@ -348,6 +350,14 @@ def main():
         help="Maps the indices of the insertions to the tree. If omitted, just their number gets mapped."
     )
 
+    parser.add_argument(
+        "--evalue",
+        type=float,
+        required=False,
+        default=1,
+        help="Exclude EVEs with e-values that are larger than this number."
+    )
+
     # Parse the command-line arguments
     args = parser.parse_args()
 
@@ -358,6 +368,7 @@ def main():
     insertions_flag = args.insertions
     homoplasy_flag = args.homoplasy
     summary_file = args.summary
+    evalue = args.evalue
 
     # Create .log filename based on output file
     log_file = f"{args.output}.log"
@@ -387,7 +398,7 @@ def main():
     json_summary_list = []
 
     for i, input_file in enumerate(input_files):
-        insertion_matrix, insertions_loci = prepare_insertions(input_file)
+        insertion_matrix, insertions_loci = prepare_insertions(input_file, evalue)
 
         # Map insertions
         node_insertion_map, logging_results = map_insertions(tree, insertion_matrix, insertions_loci, homoplasy_flag)
