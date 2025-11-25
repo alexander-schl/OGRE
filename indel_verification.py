@@ -14,6 +14,7 @@ import parasail
 import pprint
 import logging
 import pandas as pd
+from ete3 import Tree
 
 import traceback
 
@@ -436,6 +437,7 @@ def align_flanks_and_insertion(header, line, outgroup, reference, flanking_dista
             query_genome = f"/beegfs/projects/hillerlab/genome/gbdb-HL/{query_taxa[i]}/{query_taxa[i]}.2bit"
         except IndexError:
             pprint.pprint(query_taxa)
+            logger.error(f"{i} does not exist in {query_taxa}!")
 
         try:
             query_chr, query_start, query_end, query_strand = query_coords.split(",")
@@ -523,7 +525,8 @@ def align_flanks_and_insertion(header, line, outgroup, reference, flanking_dista
                 "score_downstream"] < flanking_score:
                 query_seq_middle_coords_extended = f"{query_chr}:{query_start_new}-{query_end_new}"
                 query_genome = f"/beegfs/projects/hillerlab/genome/gbdb-HL/{query_taxa[i]}/{query_taxa[i]}.2bit"
-                query_seq_middle_extended = get_seq(query_genome, query_chr, query_start_new, query_end_new, query_strand,
+                query_seq_middle_extended = get_seq(query_genome, query_chr, query_start_new, query_end_new,
+                                                    query_strand,
                                                     "middle_extended")
                 query_taxa_dict[query_taxa[i]]["query_seq_middle_extended"] = query_seq_middle_extended
                 query_taxa_dict[query_taxa[i]]["query_seq_middle_coords_extended"] = query_seq_middle_coords_extended
@@ -589,8 +592,55 @@ def safe_format(val):
         return str(val)
 
 
-def verfiy_indel(list_of_query_taxa_dict, logfile_header, output, flanking_score, insertion_score_upper,
-                 insertion_score_lower, query_species, outgroup):
+def get_leaf(tree, name):
+    nodes = tree.search_nodes(name=name)
+    if not nodes:
+        raise KeyError(f"Species '{name}' not found in tree (exact match required).")
+    # if there are multiple matches, return the first leaf match
+    for n in nodes:
+        if n.is_leaf():
+            return n
+    return nodes[0]
+
+
+def get_evol_distance_threshold_recuction(reference, query, insertion_score_upper_base, insertion_score_lower_base,
+                                          tree_path):
+    insertion_score_lower_cutoff = 0.3
+    insertion_score_upper_cutoff = 0.65
+
+    with open(tree_path) as file:
+        newick_string = file.read().strip()
+        tree = Tree(newick_string, format=1)
+
+    ref_node = get_leaf(tree, reference)
+    query_node = get_leaf(tree, query)
+
+    mrca = tree.get_common_ancestor(ref_node, query_node)
+
+    ref_distance = ref_node.get_distance(mrca)
+    query_distance = query_node.get_distance(mrca)
+
+    new_insertion_score_upper = insertion_score_upper_base
+    new_insertion_score_lower = insertion_score_lower_base
+
+    if ref_distance != query_distance:
+        logger.warning(f"Time to MRCA of {reference} and {query_distance} is unequal!")
+    else:
+        # calculate sequence similarity threshold reduction, assumption is 1% reduction == 4 My evol distance, 20 My to MRCA -> 0.05 threshold reduction
+        reduction = (float(ref_distance) / 4) / 100
+        new_insertion_score_upper = round(insertion_score_upper_base - reduction, 2)
+        new_insertion_score_lower = round(insertion_score_lower_base - reduction, 2)
+
+    if new_insertion_score_upper < insertion_score_upper_cutoff:
+        new_insertion_score_upper = insertion_score_upper_cutoff
+    if new_insertion_score_lower < insertion_score_lower_cutoff:
+        new_insertion_score_lower = insertion_score_lower_cutoff
+
+    return new_insertion_score_upper, new_insertion_score_lower
+
+
+def verfiy_indel(list_of_query_taxa_dict, logfile_header, output, flanking_score, insertion_score_upper_base,
+                 insertion_score_lower_base, query_species, outgroup, reference, tree=None):
     with open(output, "w") as file:
         file.write(f"{logfile_header}\n")
         query_species.insert(0, outgroup)
@@ -610,9 +660,19 @@ def verfiy_indel(list_of_query_taxa_dict, logfile_header, output, flanking_score
                     line += f"{key}_{"?"}\t{"~"}\t{"~"}\t{key}_{None}\t{"~"}\t{key}_{None}\t{"~"}\t{key}_{None}\t"
                     continue
 
-                # if both flanks and the insertions pass the threshold -> +
-                # if both flanks pass, but not the insertion -> -
-                # if nothing passes -> ?
+                # get custom sequence similarity thresholds
+                if tree:
+                    insertion_score_upper, insertion_score_lower = get_evol_distance_threshold_recuction(reference, key,
+                                                                                                         insertion_score_upper_base,
+                                                                                                         insertion_score_lower_base,
+                                                                                                         tree)
+                else:
+                    insertion_score_upper = insertion_score_upper_base
+                    insertion_score_lower = insertion_score_lower_base
+
+                # if both flanks pass threshold and the insertion passes the upper threshold -> +
+                # if both flanks pass threshold, but the insertion doesn't pass the lower threshold -> -
+                # if flanks don't pass, extend search space
                 if score_up >= flanking_score and score_down >= flanking_score and score_middle >= insertion_score_upper:
                     final_score = round(sum([score_up, score_down, score_middle]) / 3, 2)
                     result = "+"
@@ -812,6 +872,13 @@ def main():
         help="The minimal amount of overlap for a blacklisted locus and a potential EVE to be considered identical."
     )
 
+    parser.add_argument(
+        "--tree",
+        type=str,
+        required=False,
+        help="The tree to be used to estimate evolutionary distance and adapt sequence similarity thresholds. Branch lengths need to be in My."
+    )
+
     # Parse the command-line arguments
     args = parser.parse_args()
 
@@ -828,6 +895,13 @@ def main():
     insertion_score_upper = float(args.insertionscore_upper)
     insertion_score_lower = float(args.insertionscore_lower)
     fraction = args.fraction
+    tree_path = args.tree
+
+    # read tree for test
+    # x, y = get_evol_distance_threshold_recuction("HLmyoMyo6", "HLmyoDau2", insertion_score_upper, insertion_score_lower,
+    #                                             tree_path)
+    # print(x, y)
+    # sys.exit(0)
 
     # Create .log filename based on output file
     log_file = f"{args.output}.log"
@@ -904,7 +978,7 @@ def main():
                 list_of_query_taxa_dict.append(query_taxa_dict)
 
     verfiy_indel(list_of_query_taxa_dict, evidence_header, output_file, flanking_score, insertion_score_upper,
-                 insertion_score_lower, query_species, outgroup_genome)
+                 insertion_score_lower, query_species, outgroup_genome, reference, tree_path)
 
 
 if __name__ == "__main__":
