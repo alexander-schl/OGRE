@@ -851,7 +851,7 @@ def main():
         type=str,
         required=False,
         # default=0.4,
-        default=0.7,
+        default=0.75,
         help="Sequence threshold in a viral indel relative to the reference for counting it as the same insertion."
     )
 
@@ -860,7 +860,7 @@ def main():
         type=str,
         required=False,
         # default=0.15,
-        default=0.35,
+        default=0.4,
         help="Sequence threshold in a viral indel relative to the reference for counting it as absent."
     )
 
