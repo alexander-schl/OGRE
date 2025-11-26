@@ -26,6 +26,7 @@ def parse_chain_file(file_path, min_chain_score):
 
                 chain_score = line.split(" ")[1]
 
+                # because chain files are sorted according to their score, we can return the dict if we no longer pass the score
                 if int(chain_score) < min_chain_score:
                     return chain_dict
 
@@ -73,7 +74,7 @@ def filter_dict(chains_dict, viral_hits):
                     else:
                         virus_chains_dict[hit_key] = [key]
 
-    #with open("/projects/project-aschleiter/src/master_scripts/virus_chains_dict.txt", "a") as f:
+    # with open("/projects/project-aschleiter/src/master_scripts/virus_chains_dict.txt", "a") as f:
     #    json.dump(virus_chains_dict, f, indent=2)
 
     end = time.time()
@@ -207,7 +208,7 @@ def get_query_coordinates(chains_keys, chains_dict, eve_start, eve_end, flanking
         # Inference logic (use closest aligned bases if no direct mapping)
         if eve_start_aligned and first_aligned_query_pos is not None:
             inferred_start = first_aligned_query_pos
-        #elif aligned_fraction >= alignment_threshold and prev_aligned_block is not None:
+        # elif aligned_fraction >= alignment_threshold and prev_aligned_block is not None:
         elif aligned_fraction >= alignment_threshold and first_aligned_query_pos is not None:
             inferred_start = first_aligned_query_pos
         elif missing_before is not None:
@@ -217,7 +218,7 @@ def get_query_coordinates(chains_keys, chains_dict, eve_start, eve_end, flanking
 
         if eve_end_aligned and last_aligned_query_pos is not None:
             inferred_end = last_aligned_query_pos
-        #elif aligned_fraction < alignment_threshold and next_aligned_block is not None:
+        # elif aligned_fraction < alignment_threshold and next_aligned_block is not None:
         elif aligned_fraction >= alignment_threshold and last_aligned_query_pos is not None:
             inferred_end = last_aligned_query_pos
         elif missing_after is not None:
@@ -257,7 +258,8 @@ def get_query_coordinates(chains_keys, chains_dict, eve_start, eve_end, flanking
         if result_entry["flanking_distance"] <= flanking_distance_threshold:
             results.append(result_entry)
         else:
-            print(f"{result_entry} exceeds flanking_distance of {flanking_distance_threshold} for reference locus {ref_chrom}:{ref_start}-{ref_end}. Discarding...")
+            print(
+                f"{result_entry} exceeds flanking_distance of {flanking_distance_threshold} for reference locus {ref_chrom}:{ref_start}-{ref_end}. Discarding...")
 
     filtered_results = []
     target_keys = ['aligned_start', 'aligned_end', 'prev_aligned_block', 'next_aligned_block']
@@ -274,8 +276,6 @@ def get_query_coordinates(chains_keys, chains_dict, eve_start, eve_end, flanking
     )
 
     return filtered_results
-
-
 
 
 def save_results(outfile, virus_chains_dict, chains_dict, flanking_distance):
