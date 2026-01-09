@@ -927,6 +927,7 @@ def main():
                 blacklisted = check_overlap(locus, blacklisted_coordinates, flanking_distance, fraction)
 
                 if blacklisted:
+                    logger.info(f"Locus {locus} is blacklisted. Skipping indel verification...")
                     removed_loci.append(locus)
                 else:
                     passed_lines.append(line)

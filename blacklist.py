@@ -75,7 +75,7 @@ def merge_loci_df(loci, fraction, require_fraction=True):
 
 def filter_overlaps(overlap_loci, blacklist_loci, fraction):
     """
-    Keep overlap loci only if >=80% covered in either direction by some blacklist locus.
+    Keep overlap loci only if >=fraction% covered in either direction by some blacklist locus.
     Both inputs are lists of (chrom, start, end, refs).
     """
     if not overlap_loci or not blacklist_loci:

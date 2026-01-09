@@ -102,6 +102,7 @@ def prepare_insertions(input_file, evalue):
     indel_outcomes = []
     for line in lines[1:]:  # skip header
         if float(line[1]) > evalue:
+            logger.info(f"E-value is too high for EVE {line[0]}. Skipping...")
             continue
         indel_presence_line = []
         for v in line:
@@ -112,7 +113,13 @@ def prepare_insertions(input_file, evalue):
 
     # filter out indels that are present in the outgroup -> they are probably too old to be mapped properly
     # keep only definite absence in outgroup
-    insertions = [indel for indel in indel_outcomes if indel[1].endswith("-")]
+    insertions = []
+    for indel in indel_outcomes:
+        if indel[1].endswith("-"):
+            insertions.append(indel)
+        else:
+            logger.info(f"EVE {indel[0]} is not absent in outgroup. Viral integration too old? Skipping...")
+    #insertions = [indel for indel in indel_outcomes if indel[1].endswith("-")]
 
     for i, v in enumerate(insertions):
         # get length in outgroup
