@@ -15,6 +15,7 @@ import pprint
 import logging
 import pandas as pd
 from ete3 import Tree
+import math
 
 import traceback
 
@@ -623,7 +624,8 @@ def get_evol_distance_threshold_recuction(reference, query, insertion_score_uppe
     new_insertion_score_upper = insertion_score_upper_base
     new_insertion_score_lower = insertion_score_lower_base
 
-    if ref_distance != query_distance:
+    # floor down for comparison because branch lengths are truncated...
+    if math.floor(ref_distance) != math.floor(query_distance):
         logger.warning(f"Time to MRCA of {reference} and {query_distance} is unequal!")
     else:
         # calculate sequence similarity threshold reduction, assumption is 1% reduction == 4 My evol distance, 20 My to MRCA -> 0.05 threshold reduction
@@ -666,6 +668,10 @@ def verfiy_indel(list_of_query_taxa_dict, logfile_header, output, flanking_score
                                                                                                          insertion_score_upper_base,
                                                                                                          insertion_score_lower_base,
                                                                                                          tree)
+
+                    logger.info(
+                        f"New insertion thresholds calculated for EVE {query_taxa_dict["ref_site"]["coords"]} and {key}. insertion_score_upper is {insertion_score_upper} and insertion_score_lower is {insertion_score_lower}.")
+
                 else:
                     insertion_score_upper = insertion_score_upper_base
                     insertion_score_lower = insertion_score_lower_base

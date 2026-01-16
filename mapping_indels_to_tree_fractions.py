@@ -430,7 +430,7 @@ def main():
             all_insertions = []
             all_insertions_fractions = []
             all_insertions_sums = []
-            for node in node_insertion_map:
+            for node in sorted(node_insertion_map):
                 nodes.append(node)
                 insertions = [insertion[0] for insertion in node_insertion_map[node]]
                 insertions_str = ",".join(insertions)
