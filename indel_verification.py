@@ -659,7 +659,7 @@ def verfiy_indel(list_of_query_taxa_dict, logfile_header, output, flanking_score
                     score_down = float(query_taxa_dict[key]["score_downstream"])
                     score_middle = float(query_taxa_dict[key]["score_middle"])
                 except KeyError:  # in case of empty key -> no chain was covering that position
-                    line += f"{key}_{"?"}\t{"~"}\t{"~"}\t{key}_{None}\t{"~"}\t{key}_{None}\t{"~"}\t{key}_{None}\t"
+                    line += f"{key}_{"?"}\t{"~"}\t{"~"}\t{key}_{None}\t{"~"}\t{key}_{None}\t{"~"}\t{key}_{None}\t{key}_{None}\t"
                     continue
 
                 # get custom sequence similarity thresholds
