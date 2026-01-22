@@ -5,9 +5,6 @@ import sys
 from pathlib import Path
 from Bio.Seq import Seq
 from Bio.SeqRecord import SeqRecord
-from Bio import SeqIO, AlignIO
-from io import StringIO
-import tempfile
 import parasail
 import pprint
 import logging
@@ -280,110 +277,6 @@ def align_with_parasail(s1, s2, align_viral_region=False):
     logger.debug(f"{s2.id}:\t{x.ref}")
 
     return match_score
-
-
-def align_with_prank(seq1, seq2, prank_path='prank'):
-    if seq1.seq == "":
-        logger.warning(f"{seq1} is None...")
-        return 0
-    elif seq2.seq == "":
-        logger.warning(f"{seq2} is None...")
-        return 0
-    # Create temporary directory
-    os.makedirs("/dev/shm/aschleiter", exist_ok=True)
-    in_ram_file_input = f"/dev/shm/aschleiter/align_input_{seq1.id}_{seq2.id}.fasta"
-
-    with open(in_ram_file_input, "w") as file:
-        # Prepare input FASTA
-        records = [seq1, seq2]
-        SeqIO.write(records, in_ram_file_input, "fasta")
-
-        # Output prefix (PRANK uses prefix, not full path)
-        out_prefix = os.path.join("/dev/shm/aschleiter/", f"prank_output_{seq1.id}_{seq2.id}")
-
-        # Run PRANK
-        cmd = [
-            prank_path,
-            '-d={}'.format(in_ram_file_input),
-            '-o={}'.format(out_prefix),
-            '-F',
-            '-once'  # just one iteration of alignment
-        ]
-        subprocess.run(cmd, check=True)
-
-        # PRANK outputs aligned sequences as <prefix>.best.fas
-        aligned_path = out_prefix + ".best.fas"
-        alignment = AlignIO.read(aligned_path, "fasta")
-
-        seq1 = alignment[0].seq
-        seq2 = alignment[1].seq
-
-        longer_seq = max(len(seq1), len(seq2))
-
-        # percent of matching bases
-        # RATHER DIVIDE BY LENGTH OF REFERENCE SPECIES?
-        match_score = sum(1 for a, b in zip(seq1, seq2) if a == b and a != '-' and b != '-') / longer_seq
-
-        logger.debug(f"Insertion match score is {match_score} for {alignment[0].id} and {alignment[1].id}")
-        logger.debug(f"{alignment[0].id}:\t\n{alignment[0].seq}")
-        logger.debug(f"{alignment[1].id}:\t\n{alignment[1].seq}")
-
-    if os.path.exists(in_ram_file_input):
-        os.remove(in_ram_file_input)
-    else:
-        print(f"{in_ram_file_input} does not exist.")
-
-    if os.path.exists(aligned_path):
-        os.remove(aligned_path)
-    else:
-        print(f"{aligned_path} does not exist.")
-
-    return match_score
-
-
-def run_muscle(rseq, qseqs):
-    if isinstance(qseqs, list):
-        seqs = [rseq] + qseqs
-    else:
-        seqs = [rseq, qseqs]
-    # Convert sequences to FASTA format string
-    fasta_input = StringIO()
-    SeqIO.write(seqs, fasta_input, "fasta")
-    fasta_input.seek(0)
-
-    # Use temp files for Muscle input and output
-    with tempfile.NamedTemporaryFile(mode="w+", suffix=".fasta", delete=False) as tmp_in, \
-            tempfile.NamedTemporaryFile(mode="r", suffix=".fasta", delete=False) as tmp_out:
-
-        tmp_in.write(fasta_input.read())
-        tmp_in.flush()
-
-        result = subprocess.run(
-            ["prank",
-             f"-d={tmp_in.name}",
-             f"-o={tmp_out.name}"],
-            capture_output=True,
-            text=True
-        )
-
-        if result.returncode != 0:
-            raise RuntimeError(f"MUSCLE failed: {result.stderr}")
-
-        # Read aligned sequences from the output file
-        aligned_seqs = list(SeqIO.parse(f"{tmp_out.name}.best.fas", "fasta"))
-
-    results = []
-
-    # Output aligned sequences
-    for record in aligned_seqs:
-        if record.id == rseq.id:
-            results.append(record)
-
-    for record in aligned_seqs:
-        if record.id != rseq.id:
-            results.append(record)
-
-    return results
 
 
 def align_flanks_and_insertion(header, line, outgroup_name, outgroup_path, reference, flanking_distance,
