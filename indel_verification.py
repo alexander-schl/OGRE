@@ -2,11 +2,9 @@ import argparse
 import os
 import subprocess
 import sys
-
+from pathlib import Path
 from Bio.Seq import Seq
 from Bio.SeqRecord import SeqRecord
-# from Bio.Align import PairwiseAligner
-# from Bio.Align import substitution_matrices  # Or provide your own matrix
 from Bio import SeqIO, AlignIO
 from io import StringIO
 import tempfile
@@ -388,7 +386,8 @@ def run_muscle(rseq, qseqs):
     return results
 
 
-def align_flanks_and_insertion(header, line, outgroup, reference, flanking_distance, reference_loci_region_dict):
+def align_flanks_and_insertion(header, line, outgroup_name, outgroup_path, reference, flanking_distance,
+                               reference_loci_region_dict, chrom_sizes_dict):
     line = line.split("\t")
     header = header.split("\t")
     query_taxa = header[6:]
@@ -417,13 +416,25 @@ def align_flanks_and_insertion(header, line, outgroup, reference, flanking_dista
     outgroup_downstream_coord = int(line[3])
     outgroup_chr = line[1]
 
-    outgroup_seq_upstream = get_seq(outgroup, outgroup_chr, outgroup_upstream_coord - flanking_distance,
+    # check for coordinates extending beyond the chromosome
+    if outgroup_upstream_coord - flanking_distance > 0:
+        outgroup_upstream_coord_ext = outgroup_upstream_coord - flanking_distance
+    else:
+        outgroup_upstream_coord_ext = 0
+
+    if outgroup_downstream_coord + flanking_distance < int(chrom_sizes_dict[outgroup_name][outgroup_chr]):
+        outgroup_downstream_coord_ext = outgroup_downstream_coord + flanking_distance
+    else:
+        outgroup_downstream_coord_ext = int(chrom_sizes_dict[outgroup_name][outgroup_chr])
+
+    outgroup_seq_upstream = get_seq(outgroup_path, outgroup_chr, outgroup_upstream_coord_ext,
                                     outgroup_upstream_coord, "+",
                                     "upstream")
-    outgroup_seq_middle = get_seq(outgroup, outgroup_chr, outgroup_upstream_coord, outgroup_downstream_coord, "+",
+    outgroup_seq_middle = get_seq(outgroup_path, outgroup_chr, outgroup_upstream_coord, outgroup_downstream_coord, "+",
                                   "middle")
-    outgroup_seq_downstream = get_seq(outgroup, outgroup_chr, outgroup_downstream_coord,
-                                      outgroup_downstream_coord + flanking_distance,
+    outgroup_seq_downstream = get_seq(outgroup_path, outgroup_chr, outgroup_downstream_coord,
+                                      outgroup_downstream_coord_ext
+                                      ,
                                       "+", "downstream")
 
     query_seqs_upstream = []
@@ -514,14 +525,26 @@ def align_flanks_and_insertion(header, line, outgroup, reference, flanking_dista
             query_end_new = int(query_end)
             if query_taxa_dict[query_taxa[i]]["score_upstream"] < flanking_score:
                 if query_strand == "+":
-                    query_start_new -= extension_range
+                    if (query_start_new - extension_range) > 0:
+                        query_start_new -= extension_range
+                    else:
+                        query_start_new = 0
                 else:
-                    query_end_new += extension_range
+                    if (query_end_new + extension_range) < int(chrom_sizes_dict[query_taxa[i]][query_chr]):
+                        query_end_new += extension_range
+                    else:
+                        query_end_new = int(chrom_sizes_dict[query_taxa[i]][query_chr])
             if query_taxa_dict[query_taxa[i]]["score_downstream"] < flanking_score:
                 if query_strand == "+":
-                    query_end_new += extension_range
+                    if (query_end_new + extension_range) < int(chrom_sizes_dict[query_taxa[i]][query_chr]):
+                        query_end_new += extension_range
+                    else:
+                        query_end_new = int(chrom_sizes_dict[query_taxa[i]][query_chr])
                 else:
-                    query_start_new -= extension_range
+                    if (query_start_new - extension_range) > 0:
+                        query_start_new -= extension_range
+                    else:
+                        query_start_new = 0
             if query_taxa_dict[query_taxa[i]]["score_upstream"] < flanking_score or query_taxa_dict[query_taxa[i]][
                 "score_downstream"] < flanking_score:
                 query_seq_middle_coords_extended = f"{query_chr}:{query_start_new}-{query_end_new}"
@@ -566,7 +589,7 @@ def align_flanks_and_insertion(header, line, outgroup, reference, flanking_dista
     # append the outgroup, only the insertion will later decide if the insertion is present in the outgroup
     # ref_middle_score = align_with_prank(outgroup_seq_middle, query_taxa_dict[reference]["query_seq_middle"])
     outgroup_middle_score = align_with_parasail(ref_query_middle, outgroup_seq_middle, True)
-    outgroupname = os.path.basename(os.path.dirname(outgroup))
+    outgroupname = os.path.basename(os.path.dirname(outgroup_path))
     query_taxa_dict[outgroupname] = dict()
     query_taxa_dict[outgroupname]["score_upstream"] = 1.0
     query_taxa_dict[outgroupname]["score_downstream"] = 1.0
@@ -737,6 +760,27 @@ def verfiy_indel(list_of_query_taxa_dict, logfile_header, output, flanking_score
             log_elements = [x for x in log_elements if x != ""]
             line = "\t".join(log_elements)
             file.write(f"{line}\n")
+
+
+def get_chrom_sizes(query_species_list):
+    """
+    Create dictionary with sizes of every chromosome for all query species.
+    :param query_species_list: List of query species
+    :return: Dictionary with query species as keys and dictionaries with chromosome names as keys.
+    """
+    genome_path = Path("/projects/hillerlab/genome/gbdb-HL")
+    chrom_sizes_dict = dict()
+
+    for query_species in query_species_list:
+        chrom_sizes_dict[query_species] = dict()
+        chrom_file = genome_path / query_species / "chrom.sizes"
+        with chrom_file.open(encoding="utf-8") as file:
+            lines = file.read().splitlines()
+        for line in lines:
+            chrom, size = line.split("\t")
+            chrom_sizes_dict[query_species][chrom] = size
+
+    return chrom_sizes_dict
 
 
 def check_overlap(locus, blacklist, flanking_distance, fraction):
@@ -948,6 +992,10 @@ def main():
             file.write(f"{locus}\n")
 
     query_species = passed_lines[0].split("\t")[6:]
+
+    # load chrom sizes for every query species
+    chrom_sizes_dict = get_chrom_sizes(query_species + [outgroup_genome])
+
     evidence_header = f"viral_indel_locus_{outgroup_genome}\ttop_evalue\tvirus\t{outgroup_genome}_indel_presence\t{outgroup_genome}_indel_presence_score\t{outgroup_genome}_flankup_score\t{outgroup_genome}_flankup_coords\t{outgroup_genome}_flankdown_score\t{outgroup_genome}_flankdown_coords\t{outgroup_genome}_insertion_score\t{outgroup_genome}_insertion_coords\t{outgroup_genome}_insertion_coords_extended\t"
     evidence_header += "\t".join([
         f"{q}_indel_presence\t{q}_indel_presence_score\t{q}_flankup_score\t{q}_flankup_coords\t"
@@ -980,8 +1028,10 @@ def main():
     for line in passed_lines[1:]:
         if line:
             logger.info(f"Align flanks and insertion for {line}")
-            query_taxa_dict = align_flanks_and_insertion(passed_lines[0], line, outgroup_path, reference,
-                                                         flanking_distance, reference_loci_region_dict)
+            query_taxa_dict = align_flanks_and_insertion(passed_lines[0], line, outgroup_genome, outgroup_path,
+                                                         reference,
+                                                         flanking_distance, reference_loci_region_dict,
+                                                         chrom_sizes_dict)
             if query_taxa_dict is not None and list(query_taxa_dict.keys())[0] != "":
                 list_of_query_taxa_dict.append(query_taxa_dict)
 
