@@ -11,6 +11,7 @@ import logging
 import pandas as pd
 from ete3 import Tree
 import math
+import re
 
 import traceback
 
@@ -160,127 +161,110 @@ def get_seq(genome, chr, start, end, strand, description):
     return seq_record
 
 
-# adapted from pisco champ_utils.py, count only matches and mismatches
-"""
-def align_with_parasail(rs, qs):
-    if rs.seq == "":
-        logger.warning(f"{rs} is None...")
-        return 0
-    elif qs.seq == "":
-        logger.warning(f"{qs} is None...")
-        return 0
-
-    rseq = str(rs.seq)
-    qseq = str(qs.seq)
-
-    matrix_path = MATRIX
-    matrix = parasail.Matrix(matrix_path)
-
-    if len(rseq) == 0 or len(qseq) == 0:
-        return 0
-
-    result = parasail.sg_trace(rseq, qseq, 400, 30, matrix)
-    try:
-        cigar_str = str(result.cigar.decode).strip()
-    except AttributeError:
-        print(rs)
-        print(qs)
-        traceback.print_exc()
-        return 0
-
-    traceback_result = result.get_traceback()
-
-    # Count matches and aligned (non-gap) positions
-    matches = 0
-    aligned_positions = 0
-
-    # Use the aligned sequences to count matches and exclude gaps
-    aligned_query = traceback_result.query  # This may include gaps ('-')
-    aligned_ref = traceback_result.ref      # This may include gaps ('-')
-
-    for a, b in zip(aligned_query, aligned_ref):
-        if a != '-' and b != '-':
-            aligned_positions += 1
-            if a == b:
-                matches += 1
-
-    if aligned_positions == 0:
-        logger.warning(f"No aligned (non-gap) positions found for {rs.id} and {qs.id}")
-        return 0
-
-    match_score = float(matches) / aligned_positions
-
-    # switch x.ref and x.query because they get returned in the wrong order.....................
-    logger.info(f"Match score is {match_score} for {rs.id} and {qs.id}")
-    logger.debug(f"{rs.id}:\t{aligned_query}")
-    logger.debug(f"{qs.id}:\t{aligned_ref}")
-
-    return match_score
-
-"""
-
-
-# adapted from pisco champ_utils.py
 def align_with_parasail(s1, s2, align_viral_region=False):
-    if s1.seq == "":
-        logger.warning(f"{s1} is None...")
-        return 0
-    elif s2.seq == "":
-        logger.warning(f"{s2} is None...")
+    if s1.seq == "" or s2.seq == "":
         return 0
 
     s1seq = str(s1.seq)
     s2seq = str(s2.seq)
-    len_longer_seq = max([len(s1seq), len(s2seq)])
-    # hoxd55_path = '{}hoxd55.txt'.format(config.get('Paths', 'inputsdir', 0))
-    matrix_path = MATRIX
-    matrix = parasail.Matrix(matrix_path)
-    if len(s1seq) == 0 or len(s2seq) == 0:
-        return 0
+    len_longer_seq = max(len(s1seq), len(s2seq))
+
+    matrix = parasail.Matrix(MATRIX)
+
     if align_viral_region:
-        # use sg_dx to not penalize gaps at beginning and end of s1, even though according to the github it should be qx,
-        # however, the docs have a different interpretation of what a gap is than the paper they reference....
         result = parasail.sg_dx_trace(s1seq, s2seq, 400, 30, matrix)
     else:
         result = parasail.sg_trace(s1seq, s2seq, 400, 30, matrix)
-    try:
-        s = str(result.cigar.decode).strip()
-    except AttributeError:
-        print(s1)
-        print(s2)
-        traceback.print_exc()
 
+    cigar_bytes = result.cigar.decode  # parasail -> bytes
+    result_string = cigar_bytes.decode("utf-8")
+
+    # Traceback alignment
     x = result.get_traceback()
+    aln_s1 = x.query
+    aln_s2 = x.ref
 
+    # get start and end coordinates of alignment
+    aln_start = None
+    aln_end = None
+    if align_viral_region:
+        for i, c in enumerate(aln_s1):
+            if c != "-":
+                aln_start = i
+                break
+
+        for i in range(len(aln_s1) - 1, -1, -1):
+            if aln_s1[i] != "-":
+                aln_end = i
+                break
+
+    # count all matches in CIGAR string
     matches = 0
-    for i, char in enumerate(s):
-        if char == "=":
-            j = i - 1
-            num = ""
-            while s[j].isdigit():
-                num = s[j] + num
-                j -= 1
-            if num == "":
-                print("num is empty!")
-            matches += int(num)
+    for length, op in re.findall(r"(\d+)([=XID])", result_string):
+        if op == "=":
+            matches += int(length)
 
-    # print("\nMatches: {}".format(matches))
+    # calc match score, percentage of matching bases
+    if align_viral_region:
+        match_score = matches / len(s1seq)
+        logger.info(f"Viral region match score: {match_score}")
+    else:
+        match_score = matches / len_longer_seq
+        logger.info(f"Flank match score: {match_score}")
+
+    # Print alignment
+    logger.debug(f"{s1.id}:\t{aln_s1}")
+    logger.debug(f"{s2.id}:\t{aln_s2}")
 
     if align_viral_region:
-        match_score = float(matches) / len(s1seq)
-        logger.info(f"Viral region match score is {match_score} for {s1.id} and {s2.id}")
+        return match_score, aln_start, aln_end
     else:
-        match_score = float(matches) / len_longer_seq
-        logger.info(f"Flank match score is {match_score} for {s1.id} and {s2.id}")
+        return match_score
 
-    logger.debug(f"{s1.id}:\t{x.query}")
-    logger.debug(f"{s2.id}:\t{x.ref}")
 
-    return match_score
+def get_viral_coords(coords_middle, aln_start, aln_end, query_strand):
+    """
+    Calculate coordinates of potential viral integration based on semi-global alignment.
+
+    Args:
+        coords_middle: Coordinate of middle sequence
+        aln_start: Alignment offset start coordinate
+        aln_end: Alingment offset end coordinate
+
+    Returns:
+
+    """
+    chrom, coords = coords_middle.split(":")
+    start, end = coords.split("-")
+    start, end = int(start), int(end)
+    # add offset from alignment to get coordinates of viral sequence
+    if query_strand == "+":
+        viral_start = start + aln_start
+        viral_end = start + aln_end
+    else:
+        viral_start = end - aln_end
+        viral_end = end - aln_start
+    viral_coords_string = f"{chrom}:{viral_start}-{viral_end}"
+    return viral_coords_string
 
 
 def align_flanks_and_insertion(header, line, outgroup_name, outgroup_path, reference, flanking_distance,
                                reference_loci_region_dict, chrom_sizes_dict):
+    """
+
+    Args:
+        header:
+        line:
+        outgroup_name:
+        outgroup_path:
+        reference:
+        flanking_distance:
+        reference_loci_region_dict:
+        chrom_sizes_dict:
+
+    Returns:
+
+    """
     line = line.split("\t")
     header = header.split("\t")
     query_taxa = header[6:]
@@ -457,22 +441,27 @@ def align_flanks_and_insertion(header, line, outgroup_name, outgroup_path, refer
     # compare inserted sequences of queries against query where originally EVEs were found
     ref_query_middle = query_taxa_dict[reference]["query_seq_middle"]
     for i in range(len(query_seqs_middle)):
-        # if 0.75 * len(ref_query_middle) <= len(query_seqs_middle[i]) <= 1.25 * len(ref_query_middle):
-        # align with prank because the sequences get too large for parasail
-        # score_middle = align_with_prank(ref_query_middle, query_seqs_middle[i])
-        # else:
-        #    score_middle = 0
         if query_taxa_dict[query_taxa[i]]["query_seq_middle_extended"]:
-            if len(query_seqs_middle[i]) <= 400000:
+            if len(query_seqs_middle[i]) <= (extension_range * 2 + 100000):
+                query_strand += 1
                 # score_middle = align_with_prank(ref_query_middle, query_seqs_middle[i])
-                score_middle = align_with_parasail(ref_query_middle,
-                                                   query_taxa_dict[query_taxa[i]]["query_seq_middle_extended"], True)
+                _,_,_,query_strand = query_taxa_dict[query_taxa[i]]["query_coords"].split(",")
+                score_middle, aln_start, aln_end = align_with_parasail(ref_query_middle,
+                                                                       query_taxa_dict[query_taxa[i]][
+                                                                           "query_seq_middle_extended"], True)
+                viral_alignment_coords = get_viral_coords(
+                    query_taxa_dict[query_taxa[i]]["query_seq_middle_coords_extended"], aln_start, aln_end, query_strand)
+                query_taxa_dict[query_taxa[i]]["viral_alignment_coords"] = viral_alignment_coords
+
             else:
                 score_middle = -1
         else:
             if len(query_seqs_middle[i]) <= 200000:
                 # score_middle = align_with_prank(ref_query_middle, query_seqs_middle[i])
-                score_middle = align_with_parasail(ref_query_middle, query_seqs_middle[i], True)
+                score_middle, aln_start, aln_end = align_with_parasail(ref_query_middle, query_seqs_middle[i], True)
+                viral_alignment_coords = get_viral_coords(
+                    query_taxa_dict[query_taxa[i]]["query_seq_middle_coords"], aln_start, aln_end)
+                query_taxa_dict[query_taxa[i]]["viral_alignment_coords"] = viral_alignment_coords
             else:
                 score_middle = -1
 
@@ -481,9 +470,14 @@ def align_flanks_and_insertion(header, line, outgroup_name, outgroup_path, refer
 
     # append the outgroup, only the insertion will later decide if the insertion is present in the outgroup
     # ref_middle_score = align_with_prank(outgroup_seq_middle, query_taxa_dict[reference]["query_seq_middle"])
-    outgroup_middle_score = align_with_parasail(ref_query_middle, outgroup_seq_middle, True)
+    outgroup_middle_score, aln_start, aln_end = align_with_parasail(ref_query_middle, outgroup_seq_middle, True)
     outgroupname = os.path.basename(os.path.dirname(outgroup_path))
     query_taxa_dict[outgroupname] = dict()
+
+    viral_alignment_coords = get_viral_coords(
+        query_taxa_dict[outgroupname]["middle_coords"], aln_start, aln_end)
+    query_taxa_dict[outgroupname]["viral_alignment_coords"] = viral_alignment_coords
+
     query_taxa_dict[outgroupname]["score_upstream"] = 1.0
     query_taxa_dict[outgroupname]["score_downstream"] = 1.0
     query_taxa_dict[outgroupname]["score_middle"] = outgroup_middle_score
@@ -575,7 +569,7 @@ def verfiy_indel(list_of_query_taxa_dict, logfile_header, output, flanking_score
                     score_down = float(query_taxa_dict[key]["score_downstream"])
                     score_middle = float(query_taxa_dict[key]["score_middle"])
                 except KeyError:  # in case of empty key -> no chain was covering that position
-                    line += f"{key}_{"?"}\t{"~"}\t{"~"}\t{key}_{None}\t{"~"}\t{key}_{None}\t{"~"}\t{key}_{None}\t{key}_{None}\t"
+                    line += f"{key}_{"?"}\t{"~"}\t{"~"}\t{key}_{None}\t{"~"}\t{key}_{None}\t{"~"}\t{key}_{None}\t{key}_{None}\t{key}_{None}\t"
                     continue
 
                 # get custom sequence similarity thresholds
@@ -639,6 +633,7 @@ def verfiy_indel(list_of_query_taxa_dict, logfile_header, output, flanking_score
                         f"{safe_format(score_middle)}\t"
                         f"{key}_{query_taxa_dict[key]['middle_coords']}\t"
                         f"{key}_{query_taxa_dict[key]['query_seq_middle_coords_extended']}\t"
+                        f"{key}_{query_taxa_dict[key]['viral_alignment_coords']}\t"
                     )
                 except KeyError as e:
                     print(f"Missing key in query_taxa_dict: {e}")
@@ -717,8 +712,8 @@ def check_overlap(locus, blacklist, flanking_distance, fraction):
 
     # Condition: overlap covers >=80% of locus OR >=80% of blacklist
     cond = (overlap_len / locus_len >= fraction) | (overlap_len / bl_lengths >= fraction)
-    #blacklist_cover_fraction = 0.1
-    #cond = (overlap_len / locus_len >= fraction) & (overlap_len / bl_lengths >= blacklist_cover_fraction)
+    # blacklist_cover_fraction = 0.1
+    # cond = (overlap_len / locus_len >= fraction) & (overlap_len / bl_lengths >= blacklist_cover_fraction)
     logger.warning(f"cond:{cond}")
     return cond.any()
 
@@ -890,10 +885,10 @@ def main():
     # load chrom sizes for every query species
     chrom_sizes_dict = get_chrom_sizes(query_species + [outgroup_genome])
 
-    evidence_header = f"viral_indel_locus_{outgroup_genome}\ttop_evalue\tvirus\t{outgroup_genome}_indel_presence\t{outgroup_genome}_indel_presence_score\t{outgroup_genome}_flankup_score\t{outgroup_genome}_flankup_coords\t{outgroup_genome}_flankdown_score\t{outgroup_genome}_flankdown_coords\t{outgroup_genome}_insertion_score\t{outgroup_genome}_insertion_coords\t{outgroup_genome}_insertion_coords_extended\t"
+    evidence_header = f"viral_indel_locus_{outgroup_genome}\ttop_evalue\tvirus\t{outgroup_genome}_indel_presence\t{outgroup_genome}_indel_presence_score\t{outgroup_genome}_flankup_score\t{outgroup_genome}_flankup_coords\t{outgroup_genome}_flankdown_score\t{outgroup_genome}_flankdown_coords\t{outgroup_genome}_insertion_score\t{outgroup_genome}_insertion_coords\t{outgroup_genome}_insertion_coords_extended\t{outgroup_genome}_viral_alignment_coords\t"
     evidence_header += "\t".join([
         f"{q}_indel_presence\t{q}_indel_presence_score\t{q}_flankup_score\t{q}_flankup_coords\t"
-        f"{q}_flankdown_score\t{q}_flankdown_coords\t{q}_insertion_score\t{q}_insertion_coords\t{q}_insertion_coords_extended"
+        f"{q}_flankdown_score\t{q}_flankdown_coords\t{q}_insertion_score\t{q}_insertion_coords\t{q}_insertion_coords_extended\t{q}_viral_alignment_coords"
         for q in query_species])
 
     # in case everything was blacklisted, wirte empty outputfile with header for blacklist script and exit
