@@ -443,7 +443,6 @@ def align_flanks_and_insertion(header, line, outgroup_name, outgroup_path, refer
     for i in range(len(query_seqs_middle)):
         if query_taxa_dict[query_taxa[i]]["query_seq_middle_extended"]:
             if len(query_seqs_middle[i]) <= (extension_range * 2 + 100000):
-                query_strand += 1
                 # score_middle = align_with_prank(ref_query_middle, query_seqs_middle[i])
                 _,_,_,query_strand = query_taxa_dict[query_taxa[i]]["query_coords"].split(",")
                 score_middle, aln_start, aln_end = align_with_parasail(ref_query_middle,
