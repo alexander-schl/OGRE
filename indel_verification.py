@@ -164,6 +164,8 @@ def get_seq(genome, chr, start, end, strand, description):
 def align_with_parasail(s1, s2, align_viral_region=False):
     if s1.seq == "" or s2.seq == "":
         return 0
+    if (s1.seq == "" or s2.seq == "") and align_viral_region:
+        return 0, None, None
 
     s1seq = str(s1.seq)
     s2seq = str(s2.seq)
@@ -234,6 +236,8 @@ def get_viral_coords(coords_middle, aln_start, aln_end, query_strand):
     Returns:
 
     """
+    if aln_start is None or aln_end is None:
+        return None
     chrom, coords = coords_middle.split(":")
     start, end = coords.split("-")
     start, end = int(start), int(end)
@@ -444,10 +448,10 @@ def align_flanks_and_insertion(header, line, outgroup_name, outgroup_path, refer
         if query_taxa_dict[query_taxa[i]]["query_seq_middle_extended"]:
             if len(query_seqs_middle[i]) <= (extension_range * 2 + 100000):
                 # score_middle = align_with_prank(ref_query_middle, query_seqs_middle[i])
-                _,_,_,query_strand = query_taxa_dict[query_taxa[i]]["query_coords"].split(",")
                 score_middle, aln_start, aln_end = align_with_parasail(ref_query_middle,
                                                                        query_taxa_dict[query_taxa[i]][
                                                                            "query_seq_middle_extended"], True)
+                _,_,_,query_strand = query_taxa_dict[query_taxa[i]]["query_coords"].split(",")
                 viral_alignment_coords = get_viral_coords(
                     query_taxa_dict[query_taxa[i]]["query_seq_middle_coords_extended"], aln_start, aln_end, query_strand)
                 query_taxa_dict[query_taxa[i]]["viral_alignment_coords"] = viral_alignment_coords
@@ -457,8 +461,8 @@ def align_flanks_and_insertion(header, line, outgroup_name, outgroup_path, refer
         else:
             if len(query_seqs_middle[i]) <= 200000:
                 # score_middle = align_with_prank(ref_query_middle, query_seqs_middle[i])
-                _,_,_,query_strand = query_taxa_dict[query_taxa[i]]["query_coords"].split(",")
                 score_middle, aln_start, aln_end = align_with_parasail(ref_query_middle, query_seqs_middle[i], True)
+                _,_,_,query_strand = query_taxa_dict[query_taxa[i]]["query_coords"].split(",")
                 viral_alignment_coords = get_viral_coords(
                     query_seqs_middle_coords[i], aln_start, aln_end, query_strand)
                 query_taxa_dict[query_taxa[i]]["viral_alignment_coords"] = viral_alignment_coords
