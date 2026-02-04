@@ -457,9 +457,10 @@ def align_flanks_and_insertion(header, line, outgroup_name, outgroup_path, refer
         else:
             if len(query_seqs_middle[i]) <= 200000:
                 # score_middle = align_with_prank(ref_query_middle, query_seqs_middle[i])
+                _,_,_,query_strand = query_taxa_dict[query_taxa[i]]["query_coords"].split(",")
                 score_middle, aln_start, aln_end = align_with_parasail(ref_query_middle, query_seqs_middle[i], True)
                 viral_alignment_coords = get_viral_coords(
-                    query_taxa_dict[query_taxa[i]]["query_seq_middle_coords"], aln_start, aln_end)
+                    query_taxa_dict[query_taxa[i]]["middle_coords"], aln_start, aln_end, query_strand)
                 query_taxa_dict[query_taxa[i]]["viral_alignment_coords"] = viral_alignment_coords
             else:
                 score_middle = -1
