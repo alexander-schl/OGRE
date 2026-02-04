@@ -739,12 +739,19 @@ def get_chrom_sizes(query_species_list):
     return chrom_sizes_dict
 
 
-def check_overlap(locus, blacklist, flanking_distance, fraction):
+def check_overlap(locus, blacklist, fraction, flanking_distance=0):
     """
-    Check if locus is covered >=80% by any blacklist locus,
-    or if it covers >=80% of any blacklist locus.
-    locus: "chr:start-end"
-    blacklist: list of "chr:start-end"
+    Check if locus is covered >=fraction by any blacklisted locus,
+    or if it covers >=fraction of any blacklisted locus.
+
+    Args:
+        locus (str): Locus to be checked in the format chrom:start-end
+        blacklist (list): List of blacklisted locus
+        fraction (float): Fraction of blacklisted locus coverage
+        flanking_distance (int): Number of flanking bases (on each side) to consider when caluculation overlap of outgroup loci.
+
+    Returns: Boolean (True -> blacklisted)
+
     """
 
     chrom, coords = locus.split(":")
@@ -927,16 +934,32 @@ def main():
             with open(blacklist_file) as file:
                 blacklisted_lines = file.read().splitlines()
 
-            blacklisted_coordinates = [b.split("\t")[0] for b in blacklisted_lines]
-            # remove blacklisted loci
-            # lines = [l for l in lines if l.split("\t")[0] not in blacklisted_coordinates]
-            for line in lines[1:]:
-                locus = line.split("\t")[0]
-                blacklisted = check_overlap(locus, blacklisted_coordinates, flanking_distance, fraction)
+            blacklisted_coordinates_outgroup = []
+            blacklisted_coordinates_ingroup = []
+            for b_line in blacklisted_lines:
+                b_line_outgroup, _, b_line_ingroup = b_line.split("\t")
+                blacklisted_coordinates_outgroup.append(b_line_outgroup)
+                blacklisted_coordinates_ingroup.append(b_line_ingroup)
 
-                if blacklisted:
-                    logger.info(f"Locus {locus} is blacklisted. Skipping indel verification...")
-                    removed_loci.append(locus)
+            # remove blacklisted loci
+            for line in lines[1:]:
+                outgroup_locus = line.split("\t")[0]
+                blacklisted_outgroup = check_overlap(outgroup_locus, blacklisted_coordinates_outgroup, fraction,
+                                                     flanking_distance)
+
+                # if outgroup locus overlaps with blacklist,
+                # check ingroup locus to account for multiple EVEs on same insertion sequence identified by one outgroup locus
+                if blacklisted_outgroup:
+                    ingroup_reference_index = lines[0].index(f"{reference}")
+                    reference_insertion_coords = line.split("\t")[ingroup_reference_index]
+                    r_chrom, r_start, r_end, _ = reference_insertion_coords.split(",")
+                    reference_insertion_coords_formatted = f"{r_chrom}:{r_start}-{r_end}"
+                    blacklisted_ingroup = check_overlap(reference_insertion_coords_formatted,
+                                                        blacklisted_coordinates_ingroup, fraction)
+                    if blacklisted_ingroup:  # remove only if outgroup locus and ingroup locus is blacklisted
+                        removed_loci.append((outgroup_locus, reference_insertion_coords))
+                    logger.info(
+                        f"Outgroup locus {outgroup_locus} and referemce locus {reference_insertion_coords} are blacklisted. Skipping indel verification...")
                 else:
                     passed_lines.append(line)
 
@@ -945,8 +968,8 @@ def main():
             passed_lines = lines
 
     with open(f"{output_file}.removed_loci", "w") as file:
-        for locus in removed_loci:
-            file.write(f"{locus}\n")
+        for loci in removed_loci:
+            file.write(f"{loci[0]}\t{loci[1]}\n")
 
     query_species = passed_lines[0].split("\t")[6:]
 
