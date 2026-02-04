@@ -13,8 +13,6 @@ from ete3 import Tree
 import math
 import re
 
-import traceback
-
 MATRIX = "/projects/project-aschleiter/src/master_scripts/substitution_matrix.txt"
 
 # Set up logging
@@ -352,6 +350,7 @@ def align_flanks_and_insertion(header, line, outgroup_name, outgroup_path, refer
         except IndexError:
             pprint.pprint(query_taxa)
             logger.error(f"{i} does not exist in {query_taxa}!")
+            query_genome = None
 
         try:
             query_chr, query_start, query_end, query_strand = query_coords.split(",")
