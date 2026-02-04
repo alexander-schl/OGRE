@@ -460,6 +460,7 @@ def align_flanks_and_insertion(header, line, outgroup_name, outgroup_path, refer
 
             else:
                 score_middle = -1
+                query_taxa_dict[query_taxa[i]]["viral_alignment_coords"] = None
         else:
             if len(query_seqs_middle[i]) <= 200000:
                 # score_middle = align_with_prank(ref_query_middle, query_seqs_middle[i])
@@ -473,6 +474,7 @@ def align_flanks_and_insertion(header, line, outgroup_name, outgroup_path, refer
                 query_taxa_dict[query_taxa[i]]["viral_alignment_coords"] = viral_alignment_coords
             else:
                 score_middle = -1
+                query_taxa_dict[query_taxa[i]]["viral_alignment_coords"] = None
 
         query_taxa_dict[query_taxa[i]]["score_middle"] = score_middle
         query_taxa_dict[query_taxa[i]]["middle_coords"] = query_seqs_middle_coords[i]
