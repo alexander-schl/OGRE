@@ -480,7 +480,6 @@ def align_flanks_and_insertion(header, line, outgroup_name, outgroup_path, refer
         query_taxa_dict[query_taxa[i]]["middle_coords"] = query_seqs_middle_coords[i]
 
     # append the outgroup, only the insertion will later decide if the insertion is present in the outgroup
-    # ref_middle_score = align_with_prank(outgroup_seq_middle, query_taxa_dict[reference]["query_seq_middle"])
     outgroup_middle_score, aln_start, aln_end = align_with_parasail(ref_query_middle, outgroup_seq_middle, True)
     outgroupname = os.path.basename(os.path.dirname(outgroup_path))
     query_taxa_dict[outgroupname] = dict()
