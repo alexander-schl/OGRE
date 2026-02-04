@@ -460,7 +460,7 @@ def align_flanks_and_insertion(header, line, outgroup_name, outgroup_path, refer
                 _,_,_,query_strand = query_taxa_dict[query_taxa[i]]["query_coords"].split(",")
                 score_middle, aln_start, aln_end = align_with_parasail(ref_query_middle, query_seqs_middle[i], True)
                 viral_alignment_coords = get_viral_coords(
-                    query_taxa_dict[query_taxa[i]]["middle_coords"], aln_start, aln_end, query_strand)
+                    query_seqs_middle_coords[i], aln_start, aln_end, query_strand)
                 query_taxa_dict[query_taxa[i]]["viral_alignment_coords"] = viral_alignment_coords
             else:
                 score_middle = -1
@@ -474,8 +474,9 @@ def align_flanks_and_insertion(header, line, outgroup_name, outgroup_path, refer
     outgroupname = os.path.basename(os.path.dirname(outgroup_path))
     query_taxa_dict[outgroupname] = dict()
 
+    outgroup_middle_coords = f"{outgroup_chr}:{outgroup_upstream_coord}-{outgroup_downstream_coord}"
     viral_alignment_coords = get_viral_coords(
-        query_taxa_dict[outgroupname]["middle_coords"], aln_start, aln_end)
+        outgroup_middle_coords, aln_start, aln_end, "+")
     query_taxa_dict[outgroupname]["viral_alignment_coords"] = viral_alignment_coords
 
     query_taxa_dict[outgroupname]["score_upstream"] = 1.0
@@ -486,7 +487,7 @@ def align_flanks_and_insertion(header, line, outgroup_name, outgroup_path, refer
     query_taxa_dict[outgroupname][
         "flankdown_coords"] = f"{outgroup_chr}:{outgroup_downstream_coord}-{outgroup_downstream_coord + flanking_distance}"
     query_taxa_dict[outgroupname][
-        "middle_coords"] = f"{outgroup_chr}:{outgroup_upstream_coord}-{outgroup_downstream_coord}"
+        "middle_coords"] = outgroup_middle_coords
     query_taxa_dict[outgroupname]["query_seq_middle_coords_extended"] = None
     query_taxa_dict[outgroupname]["query_seq_middle_extended"] = None
 
