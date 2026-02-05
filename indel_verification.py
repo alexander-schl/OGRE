@@ -21,6 +21,7 @@ logger = logging.getLogger(__name__)
 
 
 def setup_logger(logfile_path: str, verbose: bool = False):
+    """If set to DEBUG, the sequences of the semi-global alignment are printed out. Writes lots of lines..."""
     log_level = logging.DEBUG if verbose else logging.INFO
 
     # Ensure existing handlers don't duplicate logs
@@ -34,7 +35,17 @@ def setup_logger(logfile_path: str, verbose: bool = False):
     )
 
 
-def create_reference_loci_region_dict(reference_insertion_loci, regions_for_mapping_file):
+def create_reference_loci_region_dict(reference_insertion_loci, eve_candidates):
+    """
+    Create dictionary mapping insertion sequences in reference species (as identified from the outgroup perspective) to EVE candidates in that species.
+
+    Args:
+        reference_insertion_loci (list): coordinates of insertion sequences in reference species (as identified from the outgroup perspective)
+        eve_candidates (list): coordinates of EVE candidates in reference species
+
+    Returns: Dictionary, keys are insertion sequence coordinates, values are EVE candidate coordinates
+
+    """
     # Build BED string in memory
     bed_lines = []
     for locus in reference_insertion_loci:
@@ -52,7 +63,7 @@ def create_reference_loci_region_dict(reference_insertion_loci, regions_for_mapp
     logger.info(f"Starting bedtools intersect for {reference_insertion_loci}")
     # start bedtools intersect, reading from sort’s stdout
     intersect_proc = subprocess.Popen(
-        ["bedtools", "intersect", "-a", "stdin", "-b", regions_for_mapping_file, "-wa", "-wb"],
+        ["bedtools", "intersect", "-a", "stdin", "-b", eve_candidates, "-wa", "-wb"],
         stdin=sort_proc.stdout,
         stdout=subprocess.PIPE,
         text=True
@@ -160,73 +171,22 @@ def get_seq(genome, chr, start, end, strand, description):
     return seq_record
 
 
-# adapted from pisco champ_utils.py, count only matches and mismatches
-"""
-def align_with_parasail(rs, qs):
-    if rs.seq == "":
-        logger.warning(f"{rs} is None...")
-        return 0
-    elif qs.seq == "":
-        logger.warning(f"{qs} is None...")
-        return 0
-
-    rseq = str(rs.seq)
-    qseq = str(qs.seq)
-
-    matrix_path = MATRIX
-    matrix = parasail.Matrix(matrix_path)
-
-    if len(rseq) == 0 or len(qseq) == 0:
-        return 0
-
-    result = parasail.sg_trace(rseq, qseq, 400, 30, matrix)
-    try:
-        cigar_str = str(result.cigar.decode).strip()
-    except AttributeError:
-        print(rs)
-        print(qs)
-        traceback.print_exc()
-        return 0
-
-    traceback_result = result.get_traceback()
-
-    # Count matches and aligned (non-gap) positions
-    matches = 0
-    aligned_positions = 0
-
-    # Use the aligned sequences to count matches and exclude gaps
-    aligned_query = traceback_result.query  # This may include gaps ('-')
-    aligned_ref = traceback_result.ref      # This may include gaps ('-')
-
-    for a, b in zip(aligned_query, aligned_ref):
-        if a != '-' and b != '-':
-            aligned_positions += 1
-            if a == b:
-                matches += 1
-
-    if aligned_positions == 0:
-        logger.warning(f"No aligned (non-gap) positions found for {rs.id} and {qs.id}")
-        return 0
-
-    match_score = float(matches) / aligned_positions
-
-    # switch x.ref and x.query because they get returned in the wrong order.....................
-    logger.info(f"Match score is {match_score} for {rs.id} and {qs.id}")
-    logger.debug(f"{rs.id}:\t{aligned_query}")
-    logger.debug(f"{qs.id}:\t{aligned_ref}")
-
-    return match_score
-
-"""
-
-
-# adapted from pisco champ_utils.py
 def align_with_parasail(s1, s2, align_viral_region=False):
-    if s1.seq == "":
-        logger.warning(f"{s1} is None...")
-        return 0
-    elif s2.seq == "":
-        logger.warning(f"{s2} is None...")
+    """
+    Use parasail to align two sequences. Either flanking region or EVE candidate another ingroup species.
+
+    Args:
+        s1 (SeqRecord): Outgroup flank or EVE candidate sequence
+        s2 (SeqRecord): Ingroup flank or potential viral ingroup target sequence
+        align_viral_region (Boolean): True or False (EVE or flank)
+
+    Returns: float, percentage of matching bases (and coordinates in target of semi-global where the EVE candidate aligns)
+
+    """
+
+    if (s1.seq == "" or s2.seq == "") and align_viral_region:
+        return 0, None, None
+    elif s1.seq == "" or s2.seq == "":
         return 0
 
     s1seq = str(s1.seq)
@@ -281,6 +241,21 @@ def align_with_parasail(s1, s2, align_viral_region=False):
 
 def align_flanks_and_insertion(header, line, outgroup_name, outgroup_path, reference, flanking_distance,
                                reference_loci_region_dict, chrom_sizes_dict):
+    """
+
+    Args:
+        header:
+        line:
+        outgroup_name:
+        outgroup_path:
+        reference:
+        flanking_distance:
+        reference_loci_region_dict:
+        chrom_sizes_dict:
+
+    Returns:
+
+    """
     line = line.split("\t")
     header = header.split("\t")
     query_taxa = header[6:]
@@ -343,6 +318,7 @@ def align_flanks_and_insertion(header, line, outgroup_name, outgroup_path, refer
         except IndexError:
             pprint.pprint(query_taxa)
             logger.error(f"{i} does not exist in {query_taxa}!")
+            query_genome = None
 
         try:
             query_chr, query_start, query_end, query_strand = query_coords.split(",")
@@ -521,7 +497,21 @@ def get_leaf(tree, name):
 
 
 def get_evol_distance_threshold_recuction(reference, query, insertion_score_upper_base, insertion_score_lower_base,
-                                          tree_path):
+                                          tree_path, reduction_factor=4):
+    """
+    Adjust the threshold to consider an EVE present, ambiguous, or absent based on evolutionary distance.
+
+    Args:
+        reference (str): Name of reference species, i.e. HLmyoMyo6
+        query (str): Name of query species that was the target in the semi-global alignment, i.e. HLmyoLuc2
+        insertion_score_upper_base (float): Threshold that needs to be surpassed to consider an EVE present if the evol. distance between species is (theoretically) 0 Mya
+        insertion_score_lower_base (float): Threshold below which the EVE is considered absent if the evol. distance between species is (theoretically) 0 Mya
+        tree_path (str): Path to tree that has branch lenghts in My
+        reduction_factor (int or float): Factor by which the thresholds should be lowered.
+            Corresponds to how many My are needed to reduce the thresholds by 1%. I.e. if reduction_factor=4 and reference and query are 20 My apart, the thresholds get lowered by 0.05.
+    Returns: floats, 2 new thresholds
+
+    """
     insertion_score_lower_cutoff = 0.3
     insertion_score_upper_cutoff = 0.65
 
@@ -545,7 +535,7 @@ def get_evol_distance_threshold_recuction(reference, query, insertion_score_uppe
         logger.warning(f"Time to MRCA of {reference} and {query_distance} is unequal!")
     else:
         # calculate sequence similarity threshold reduction, assumption is 1% reduction == 4 My evol distance, 20 My to MRCA -> 0.05 threshold reduction
-        reduction = (float(ref_distance) / 4) / 100
+        reduction = (float(ref_distance) / reduction_factor) / 100
         new_insertion_score_upper = round(insertion_score_upper_base - reduction, 2)
         new_insertion_score_lower = round(insertion_score_lower_base - reduction, 2)
 
@@ -557,10 +547,30 @@ def get_evol_distance_threshold_recuction(reference, query, insertion_score_uppe
     return new_insertion_score_upper, new_insertion_score_lower
 
 
-def verfiy_indel(list_of_query_taxa_dict, logfile_header, output, flanking_score, insertion_score_upper_base,
+def verfiy_indel(list_of_query_taxa_dict, evidence_header, output, flanking_score, insertion_score_upper_base,
                  insertion_score_lower_base, query_species, outgroup, reference, tree=None):
+    """
+    Decides whether an EVE is present (+), ambiguous (?), or absent (-) based on scores calculated by align_flanks_and_insertion().
+
+    Args:
+        list_of_query_taxa_dict (list): List of dictionaries.
+            Each dictionary corresponds to an EVE/line in the evidence file.
+            The keys are species names, and the values are dictionaries with information about all coordinates and scores for that EVE in that species.
+        evidence_header (str): First line of the evidence file. Contains species names and column headers.
+        output (str): Path to output file.
+        flanking_score (float): Minimal score that needs to be reached to establish an EVE flank.
+        insertion_score_upper_base (float): Base threshold that needs to be surpassed to consider an EVE present. May be lowered by evolutionary distance if tree is supplied.
+        insertion_score_lower_base (float): Base threshols below which an EVE is considered absent. May be lowered by evolutionary distance if tree is supplied.
+        query_species (list): List of species names.
+        outgroup (str): Name of outgroup species, i.e. HLrhiFer5
+        reference (str): Name of reference species, i.e. HLmyoMyo6
+        tree (str): Path to tree that has branch lenghts in My.
+
+    Returns: None.
+
+    """
     with open(output, "w") as file:
-        file.write(f"{logfile_header}\n")
+        file.write(f"{evidence_header}\n")
         query_species.insert(0, outgroup)
         for query_taxa_dict in list_of_query_taxa_dict:
             # line = f"{query_taxa_dict["ref_site"]["coords"]}\t{query_taxa_dict["ref_site"]["top_evalue"]}\t{query_taxa_dict["ref_site"]["virus"]}\t"
@@ -678,10 +688,17 @@ def get_chrom_sizes(query_species_list):
 
 def check_overlap(locus, blacklist, flanking_distance, fraction):
     """
-    Check if locus is covered >=80% by any blacklist locus,
-    or if it covers >=80% of any blacklist locus.
-    locus: "chr:start-end"
-    blacklist: list of "chr:start-end"
+    Check if locus is covered >=fraction by any blacklisted locus,
+    or if it covers >=fraction of any blacklisted locus.
+
+    Args:
+        locus (str): Locus to be checked in the format chrom:start-end
+        blacklist (list): List of blacklisted locus
+        fraction (float): Fraction of blacklisted locus coverage
+        flanking_distance (int): Number of flanking bases (on each side) to consider when caluculation overlap of outgroup loci.
+
+    Returns: Boolean (True -> blacklisted)
+
     """
 
     chrom, coords = locus.split(":")
@@ -922,6 +939,8 @@ def main():
     for line in passed_lines[1:]:
         if line:
             logger.info(f"Align flanks and insertion for {line}")
+
+            # Align EVE candidates and calucalte scores
             query_taxa_dict = align_flanks_and_insertion(passed_lines[0], line, outgroup_genome, outgroup_path,
                                                          reference,
                                                          flanking_distance, reference_loci_region_dict,
@@ -929,6 +948,7 @@ def main():
             if query_taxa_dict is not None and list(query_taxa_dict.keys())[0] != "":
                 list_of_query_taxa_dict.append(query_taxa_dict)
 
+    # Decide if EVE is present, ambiguous, or absent
     verfiy_indel(list_of_query_taxa_dict, evidence_header, output_file, flanking_score, insertion_score_upper,
                  insertion_score_lower, query_species, outgroup_genome, reference, tree_path)
 
