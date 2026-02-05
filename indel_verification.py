@@ -971,7 +971,7 @@ def main():
                     blacklisted_ingroup = check_overlap(reference_loci_region_dict[reference_insertion_coords_formatted],
                                                         blacklisted_coordinates_ingroup, fraction)
                     if blacklisted_ingroup:  # remove only if outgroup locus and ingroup locus is blacklisted
-                        removed_loci.append((outgroup_locus, reference_insertion_coords))
+                        removed_loci.append((outgroup_locus, reference_loci_region_dict[reference_insertion_coords_formatted]))
                     logger.info(
                         f"Outgroup locus {outgroup_locus} and referemce locus {reference_insertion_coords} are blacklisted. Skipping indel verification...")
                 else:
