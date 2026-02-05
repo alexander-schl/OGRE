@@ -952,7 +952,7 @@ def main():
                 # if outgroup locus overlaps with blacklist,
                 # check ingroup locus to account for multiple EVEs on same insertion sequence identified by one outgroup locus
                 if blacklisted_outgroup:
-                    ingroup_reference_index = lines[0].index(f"{reference}")
+                    ingroup_reference_index = lines[0].split("\t").index(f"{reference}")
                     reference_insertion_coords = line.split("\t")[ingroup_reference_index]
                     r_chrom, r_start, r_end, _ = reference_insertion_coords.split(",")
                     reference_insertion_coords_formatted = f"{r_chrom}:{r_start}-{r_end}"
