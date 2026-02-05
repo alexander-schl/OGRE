@@ -464,6 +464,7 @@ def align_flanks_and_insertion(header, line, outgroup_name, outgroup_path, refer
 
     # compare inserted sequences of queries against query where originally EVEs were found
     ref_query_middle = query_taxa_dict[reference]["query_seq_middle"]
+    query_taxa_dict[reference]["viral_alignment_coords"] =  query_taxa_dict[reference]["query_seq_middle"]
     for i in range(len(query_seqs_middle)):
         if query_taxa_dict[query_taxa[i]]["query_seq_middle_extended"]:
             if len(query_seqs_middle[i]) <= (extension_range * 2 + 100000):
