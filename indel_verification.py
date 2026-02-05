@@ -935,11 +935,11 @@ def main():
     # create dictionary with all insertion sequences of reference as keys and  as value
     # the start coord of the first EVE candidate and end coord of last EVE candidate in that insertion sequence
     try:
-        reference_index = lines[0].index(reference)
+        reference_index = lines[0].split("\t").index(reference)
     except:
         logger.error("Reference sites were not found exiting...")
         raise Exception("Reference sites were not found exiting...")
-    reference_insertion_loci = [l[reference_index] for l in lines[1:]]
+    reference_insertion_loci = [l.split("\t")[reference_index] for l in lines[1:]]
     reference_loci_region_dict = create_reference_loci_region_dict(reference_insertion_loci,
                                                                    regions_for_mapping_file)
 
