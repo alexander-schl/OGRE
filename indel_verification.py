@@ -931,6 +931,18 @@ def main():
 
     passed_lines = [lines[0]]
     removed_loci = []
+
+    # create dictionary with all insertion sequences of reference as keys and  as value
+    # the start coord of the first EVE candidate and end coord of last EVE candidate in that insertion sequence
+    try:
+        reference_index = lines[0].index(reference)
+    except:
+        logger.error("Reference sites were not found exiting...")
+        raise Exception("Reference sites were not found exiting...")
+    reference_insertion_loci = [l[reference_index] for l in lines[1:]]
+    reference_loci_region_dict = create_reference_loci_region_dict(reference_insertion_loci,
+                                                                   regions_for_mapping_file)
+
     if blacklist_file:
         try:
             with open(blacklist_file) as file:
@@ -956,7 +968,7 @@ def main():
                     reference_insertion_coords = line.split("\t")[ingroup_reference_index]
                     r_chrom, r_start, r_end, _ = reference_insertion_coords.split(",")
                     reference_insertion_coords_formatted = f"{r_chrom}:{r_start}-{r_end}"
-                    blacklisted_ingroup = check_overlap(reference_insertion_coords_formatted,
+                    blacklisted_ingroup = check_overlap(reference_loci_region_dict[reference_insertion_coords_formatted],
                                                         blacklisted_coordinates_ingroup, fraction)
                     if blacklisted_ingroup:  # remove only if outgroup locus and ingroup locus is blacklisted
                         removed_loci.append((outgroup_locus, reference_insertion_coords))
@@ -990,18 +1002,6 @@ def main():
         with open(output_file, "w") as file:
             file.write(f"{evidence_header}")
         sys.exit(0)
-
-    splitlines = [l.split("\t") for l in passed_lines]
-    # extract all reference insertion loci
-    try:
-        reference_index = splitlines[0].index(reference)
-    except:
-        logger.error("Reference sites were not found exiting...")
-        raise Exception("Reference sites were not found exiting...")
-
-    reference_insertion_loci = [l[reference_index] for l in splitlines[1:]]
-    reference_loci_region_dict = create_reference_loci_region_dict(reference_insertion_loci,
-                                                                   regions_for_mapping_file)
 
     outgroup_path = os.path.join("/beegfs/projects/hillerlab/genome/gbdb-HL/", outgroup_genome,
                                  f"{outgroup_genome}.2bit")
