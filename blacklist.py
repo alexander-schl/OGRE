@@ -178,6 +178,7 @@ def main():
                 continue
 
             vchrom, vcoords = val.split(":", 1)
+            vchrom = vchrom.split("_",1)[1] # remove species prefix
             vstart, vend = map(int, vcoords.split("-"))
             v_interval = (vchrom, vstart, vend)
 
