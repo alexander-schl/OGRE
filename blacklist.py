@@ -29,6 +29,17 @@ def parse_locus_entry(line):
 
     return chrom, start, end, refs, viral_coords
 
+def parse_viral_coord(val):
+    val = str(val).strip()
+    if val in {"", "NA", "NaN", "nan", "None", ".", "-", "NULL"}:
+        return None
+    val = re.sub(r"^[A-Za-z0-9]+_", "", val)
+    if not COORD_RE.match(val):
+        return None
+    chrom, coords = val.split(":", 1)
+    start, end = map(int, coords.split("-"))
+    return chrom, start, end
+
 
 def locus_str(chrom, start, end):
     return f"{chrom}:{start}-{end}"
@@ -132,6 +143,10 @@ def main():
 
     args = parser.parse_args()
 
+    flank_size = args.flank_size
+    fraction = args.fraction
+    reference = args.reference
+
     df = pd.read_csv(args.input, sep="\t", dtype=str).fillna("")
     viral_locus_col = next(c for c in df.columns if c.startswith("viral_indel_locus_"))
 
@@ -208,6 +223,83 @@ def main():
 
             if not attached:
                 print(f"WARNING: could not attach viral coords {val} to outgroup locus {row[viral_locus_col]}")
+
+        # === Add loci from overlapped files (outgroup + viral coords) ===
+        for ov_file in overlap_files:
+            with open(ov_file, "r") as f:
+                for line in f:
+                    line = line.strip()
+                    if not line:
+                        continue
+
+                    parts = line.split()
+                    if len(parts) < 2:
+                        continue
+
+                    og_val, v_val = parts[0], parts[1]
+
+                    # ---- parse outgroup locus ----
+                    if not COORD_RE.match(og_val):
+                        continue
+                    og_chrom, og_coords = og_val.split(":", 1)
+                    og_start, og_end = map(int, og_coords.split("-"))
+                    og_start, og_end = extend_coords(og_start, og_end, flank_size)
+
+                    # ---- parse viral coord ----
+                    v_parsed = parse_viral_coord(v_val)
+                    if v_parsed is None:
+                        continue
+                    vchrom, vstart, vend = v_parsed
+                    v_interval = (vchrom, vstart, vend)
+
+                    # ---- add / merge outgroup locus ----
+                    existing.append((og_chrom, og_start, og_end, {reference}, []))
+
+        # === Attach viral coords from overlapped files ===
+        for ov_file in overlap_files:
+            with open(ov_file, "r") as f:
+                for line in f:
+                    line = line.strip()
+                    if not line:
+                        continue
+
+                    parts = line.split()
+                    if len(parts) < 2:
+                        continue
+
+                    og_val, v_val = parts[0], parts[1]
+
+                    if not COORD_RE.match(og_val):
+                        continue
+                    og_chrom, og_coords = og_val.split(":", 1)
+                    og_start, og_end = map(int, og_coords.split("-"))
+                    og_start, og_end = extend_coords(og_start, og_end, flank_size)
+
+                    v_parsed = parse_viral_coord(v_val)
+                    if v_parsed is None:
+                        continue
+                    vchrom, vstart, vend = v_parsed
+                    v_interval = (vchrom, vstart, vend)
+
+                    # attach to matching outgroup locus
+                    for i, (chrom, start, end, refs, viral_list) in enumerate(existing):
+                        if chrom != og_chrom:
+                            continue
+
+                        overlap_start = max(start, og_start)
+                        overlap_end = min(end, og_end)
+                        overlap = max(0, overlap_end - overlap_start + 1)
+                        len1 = end - start + 1
+                        len2 = og_end - og_start + 1
+
+                        if (overlap / len1 >= fraction) or (overlap / len2 >= fraction):
+                            viral_list.append(v_interval)
+                            viral_list = merge_viral_coords(viral_list, fraction)
+                            existing[i] = (chrom, start, end, refs, viral_list)
+                            break
+
+        # merge outgroup loci first
+        existing = merge_loci_df(existing, fraction, require_fraction=True)
 
         # === Write blacklist ===
         with open(blacklist_file, "w") as f:
