@@ -33,7 +33,7 @@ def parse_viral_coord(val):
     val = str(val).strip()
     if val in {"", "NA", "NaN", "nan", "None", ".", "-", "NULL"}:
         return None
-    val = re.sub(r"^[A-Za-z0-9]+_", "", val)
+    #val = re.sub(r"^[A-Za-z0-9]+_", "", val)
     if not COORD_RE.match(val):
         return None
     chrom, coords = val.split(":", 1)
@@ -155,6 +155,10 @@ def main():
 
     overlap_files = glob.glob(args.overlapped)
 
+    for col in [c for c in df.columns if c.endswith("_viral_alignment_coords")]:
+        prefix = col.replace("_viral_alignment_coords", "")
+        df[col] = df[col].str.replace(fr"^{prefix}_", "", regex=True)
+
     for col in [c for c in df.columns if c.endswith("_indel_presence")]:
         prefix = col.replace("_indel_presence", "")
         viral_col = f"{prefix}_viral_alignment_coords"
@@ -193,7 +197,7 @@ def main():
                 continue
 
             vchrom, vcoords = val.split(":", 1)
-            vchrom = vchrom.split("_",1)[1] # remove species prefix
+            #vchrom = vchrom.split("_",1)[1] # remove species prefix
             vstart, vend = map(int, vcoords.split("-"))
             v_interval = (vchrom, vstart, vend)
 
@@ -311,7 +315,8 @@ def main():
     # cleanup overlap files
     for ov in overlap_files:
         try:
-            os.remove(ov)
+            # os.remove(ov)
+            pass
         except:
             pass
 
