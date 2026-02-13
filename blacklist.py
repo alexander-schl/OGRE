@@ -310,7 +310,8 @@ def main():
             for chrom, start, end, refs, viral_list in sorted(existing):
                 ref_str = ",".join(refs)
                 viral_str = ",".join(locus_str(c, s, e) for c, s, e in viral_list)
-                f.write(f"{locus_str(chrom, start, end)}\t{ref_str}\t{viral_str}\n")
+                if viral_str != "":
+                    f.write(f"{locus_str(chrom, start, end)}\t{ref_str}\t{viral_str}\n")
 
     # cleanup overlap files
     for ov in overlap_files:
