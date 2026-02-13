@@ -770,8 +770,10 @@ def check_overlap(locus, blacklist, fraction, flanking_distance=0):
     try:
         df[["start", "end"]] = df["coords"].str.split("-", expand=True).astype(int)
     except:
-        print(blacklist)
-        print(df)
+        bad_rows = df[~df["coords"].str.contains("-", na=False)]
+        print("Malformed coords:")
+        print(bad_rows)
+
     df = df.drop(columns="coords")
 
     # Filter same chromosome
