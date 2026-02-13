@@ -953,7 +953,7 @@ def main():
             for b_line in blacklisted_lines:
                 b_line_outgroup, _, b_line_ingroup = b_line.split("\t")
                 blacklisted_coordinates_outgroup.append(b_line_outgroup)
-                blacklisted_coordinates_ingroup.append(b_line_ingroup)
+                blacklisted_coordinates_ingroup.extend([bl for bl in b_line_ingroup.split(",")])
 
             # remove blacklisted loci
             for line in lines[1:]:
