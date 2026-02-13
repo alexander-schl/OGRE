@@ -767,8 +767,11 @@ def check_overlap(locus, blacklist, fraction, flanking_distance=0):
 
     # Convert blacklist to DataFrame
     df = pd.DataFrame([bl.split(":") for bl in blacklist], columns=["chrom", "coords"])
-    print(blacklist)
-    df[["start", "end"]] = df["coords"].str.split("-", expand=True).astype(int)
+    try:
+        df[["start", "end"]] = df["coords"].str.split("-", expand=True).astype(int)
+    except:
+        print(blacklist)
+        print(df)
     df = df.drop(columns="coords")
 
     # Filter same chromosome
