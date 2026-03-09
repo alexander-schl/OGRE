@@ -793,7 +793,7 @@ def check_overlap(locus, blacklist, fraction, flanking_distance=0):
     logger.info(f"locus_len:{locus_len}")
     logger.info(f"bl_lengths:{bl_lengths}")
 
-    # Condition: overlap covers >=80% of locus OR >=80% of blacklist
+    # Condition: overlap covers >=fraction of locus OR >=fraction of blacklist
     cond = (overlap_len / locus_len >= fraction) | (overlap_len / bl_lengths >= fraction)
     # blacklist_cover_fraction = 0.1
     # cond = (overlap_len / locus_len >= fraction) & (overlap_len / bl_lengths >= blacklist_cover_fraction)
