@@ -18,6 +18,11 @@ def parse_coord(val):
     if val in {"", "NA", "NaN", "nan", "None", ".", "-", "NULL"}:
         return None
 
+    # Ignore values like species_None
+    if "_None" in val:
+        return None
+
+    # remove species prefix
     val = re.sub(r"^[A-Za-z0-9]+_", "", val)
 
     if not COORD_RE.match(val):
@@ -217,20 +222,20 @@ def main():
 
             for chrom, start, end, refs, coords in sorted(merged):
 
-                merged_coords = []
+                # Skip loci that have no coordinates for this species, e.g. happens when no chain covers the locus
+                if not coords:
+                    continue
 
-                if coords:
+                coord_intervals = [split_coord(c) for c in coords]
 
-                    coord_intervals = [split_coord(c) for c in coords]
+                coord_intervals = merge_viral_coords(
+                    coord_intervals,
+                    args.fraction
+                )
 
-                    coord_intervals = merge_viral_coords(
-                        coord_intervals,
-                        args.fraction
-                    )
-
-                    merged_coords = [
-                        locus_str(c, s, e) for c, s, e in coord_intervals
-                    ]
+                merged_coords = [
+                    locus_str(c, s, e) for c, s, e in coord_intervals
+                ]
 
                 f.write(
                     f"{locus_str(chrom,start,end)}\t"

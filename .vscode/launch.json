@@ -28,6 +28,33 @@
             ]
         },
         {
+            "name": "Indel verification HLmyoDau2 with blacklsit",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "/projects/project-aschleiter/src/ogre/indel_verification.py",
+            "console": "integratedTerminal",
+            "cwd": "/projects/project-aschleiter/viruses/analysis/blacklist_test",
+            "args": [
+                "-i",
+                "HLmyoDau2/indel_search/HLrhiFer5_sites_part_1061.tsv",
+                "--outgroup",
+                "HLrhiFer5",
+                "-f",
+                "50",
+                "-r",
+                "HLmyoDau2",
+                "--blacklist",
+                "blacklists/HLmyoDau2_blacklist.tsv",
+                "-m",
+                "HLmyoDau2/HLmyoDau2_eve_candidates.tsv",
+                "--output",
+                "HLmyoDau2/indel_search/HLrhiFer5_sites_part_1061.tsv.out",
+                "--tree",
+                "/projects/project-aschleiter/viruses/bats/tree/tree21fam_vesper_time_scaled.tree"
+
+            ]
+        },
+        {
             "name": "Blacklist test",
             "type": "debugpy",
             "request": "launch",
