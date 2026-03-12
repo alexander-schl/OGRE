@@ -55,7 +55,7 @@
             ]
         },
         {
-            "name": "Blacklist test",
+            "name": "Blacklist test real data",
             "type": "debugpy",
             "request": "launch",
             "program": "/projects/project-aschleiter/src/ogre/blacklist.py",
@@ -70,7 +70,26 @@
                 "blacklists",
                 "-r",
                 "HLmyoMyo6"
-
+            ]
+        },
+        {
+            "name": "Blacklist test custom data",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "/projects/project-aschleiter/src/ogre/blacklist.py",
+            "console": "integratedTerminal",
+            "cwd": "/projects/project-aschleiter/viruses/analysis/blacklist_test_custom",
+            "args": [
+                "-i",
+                "test_evidence.txt",
+                "--overlapped",
+                "none*",
+                "-o",
+                "blacklists",
+                "-r",
+                "HLsp2",
+                "--flank_size",
+                "0"
             ]
         }
     ]

@@ -165,6 +165,35 @@ def main():
 
         loci = []
 
+        # Load existing blacklist if present
+        if blacklist_file.exists():
+
+            with open(blacklist_file) as f:
+                for line in f:
+
+                    parts = line.strip().split("\t")
+
+                    if len(parts) < 3:
+                        continue
+
+                    og, refs, coords = parts
+
+                    chrom, start, end = split_coord(og)
+
+                    ref_set = set(refs.split(",")) if refs else set()
+
+                    coord_set = set()
+
+                    if coords:
+                        for c in coords.split(","):
+                            c = parse_coord(c)
+                            if c:
+                                coord_set.add(c)
+
+                    loci.append(
+                        (chrom, start, end, ref_set, coord_set)
+                    )
+
         # Evidence from TSV
         for _, row in df.iterrows():
 
