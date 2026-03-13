@@ -93,13 +93,13 @@ def merge_loci_df(loci, fraction):
 
     cur_chrom, cur_start, cur_end, cur_refs, cur_coords = df.iloc[0]
     cur_refs = set(cur_refs)
-    cur_coords = set(cur_coords)
+    cur_coords = dict(cur_coords)
 
     for _, row in df.iloc[1:].iterrows():
 
         chrom, start, end, refs, coords = row
         refs = set(refs)
-        coords = set(coords)
+        coords = dict(coords)
 
         if chrom != cur_chrom:
             merged.append((cur_chrom, cur_start, cur_end, cur_refs, cur_coords))
@@ -120,7 +120,10 @@ def merge_loci_df(loci, fraction):
         if cond:
             cur_end = max(cur_end, end)
             cur_refs |= refs
-            cur_coords |= coords
+            for sp, vals in coords.items():
+                if sp not in cur_coords:
+                    cur_coords[sp] = set()
+                cur_coords[sp] |= vals
         else:
             merged.append((cur_chrom, cur_start, cur_end, cur_refs, cur_coords))
             cur_chrom, cur_start, cur_end = chrom, start, end
@@ -183,15 +186,13 @@ def main():
 
                     ref_set = set(refs.split(",")) if refs else set()
 
-                    coord_set = set()
+                    coord_dict = {}
 
                     if coords:
-                        for c in coords.split(","):
-                            if c:
-                                coord_set.add(c)
+                        coord_dict[species] = set(coords.split(","))
 
                     loci.append(
-                        (chrom, start, end, ref_set, coord_set)
+                        (chrom, start, end, ref_set, coord_dict)
                     )
 
         # Evidence from TSV
@@ -212,9 +213,12 @@ def main():
 
             chrom, start, end = split_coord(og)
 
+            coord_dict = {}
+            if species_coord:
+                coord_dict[species] = {species_coord}
+
             loci.append(
-                (chrom, start, end, {args.reference},
-                 {species_coord} if species_coord else set())
+                (chrom, start, end, {args.reference}, coord_dict)
             )
 
         # Evidence from overlap files
@@ -249,8 +253,8 @@ def main():
 
         with open(blacklist_file, "w") as f:
 
-            for chrom, start, end, refs, coords in sorted(merged):
-
+            for chrom, start, end, refs, coord_dict in sorted(merged):
+                coords = coord_dict.get(species, set())
                 # Skip loci that have no coordinates for this species, e.g. happens when no chain covers the locus
                 if not coords:
                     continue

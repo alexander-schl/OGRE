@@ -81,7 +81,7 @@
             "cwd": "/projects/project-aschleiter/viruses/analysis/blacklist_test_custom",
             "args": [
                 "-i",
-                "test_evidence.txt",
+                "HLsp2_test_evidence.txt",
                 "--overlapped",
                 "none*",
                 "-o",
