@@ -8,7 +8,7 @@ import re
 COORD_RE = re.compile(r"^[^:\s]+:\d+-\d+$")
 
 
-def parse_coord(val):
+def parse_coord(val, remove_species_prefix=False):
     """Parse coordinate and remove species prefix."""
     if not val:
         return None
@@ -23,7 +23,8 @@ def parse_coord(val):
         return None
 
     # remove species prefix
-    val = re.sub(r"^[A-Za-z0-9]+_", "", val)
+    if remove_species_prefix:
+        val = val.split("_",1)[1]
 
     if not COORD_RE.match(val):
         return None
@@ -186,7 +187,6 @@ def main():
 
                     if coords:
                         for c in coords.split(","):
-                            c = parse_coord(c)
                             if c:
                                 coord_set.add(c)
 
@@ -208,7 +208,7 @@ def main():
 
             og = extend_coord(og, args.flank_size)
 
-            species_coord = parse_coord(row.get(coord_col, ""))
+            species_coord = parse_coord(row.get(coord_col, ""), True)
 
             chrom, start, end = split_coord(og)
 
@@ -229,8 +229,8 @@ def main():
                     if len(parts) < 2:
                         continue
 
-                    og = parse_coord(parts[0])
-                    coord = parse_coord(parts[1])
+                    og = parts[0]
+                    coord = parts[1]
 
                     if not og:
                         continue
