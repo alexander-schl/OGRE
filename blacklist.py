@@ -50,6 +50,7 @@ def extend_coord(coord, flank):
 
 
 def merge_viral_coords(coords, fraction):
+
     if not coords:
         return []
 
@@ -82,24 +83,26 @@ def merge_viral_coords(coords, fraction):
     return merged
 
 
+
 def merge_loci_df(loci, fraction):
+
     if not loci:
         return []
 
-    df = pd.DataFrame(loci, columns=["chrom", "start", "end", "refs", "coords"])
+    df = pd.DataFrame(loci, columns=["chrom", "start", "end", "refs", "coord_dict"])
     df = df.sort_values(["chrom", "start", "end"]).reset_index(drop=True)
 
     merged = []
 
     cur_chrom, cur_start, cur_end, cur_refs, cur_coords = df.iloc[0]
     cur_refs = set(cur_refs)
-    cur_coords = dict(cur_coords)
+    cur_coords = {k: set(v) for k, v in cur_coords.items()}
 
     for _, row in df.iloc[1:].iterrows():
 
         chrom, start, end, refs, coords = row
         refs = set(refs)
-        coords = dict(coords)
+        coords = {k: set(v) for k, v in coords.items()}
 
         if chrom != cur_chrom:
             merged.append((cur_chrom, cur_start, cur_end, cur_refs, cur_coords))
@@ -118,13 +121,17 @@ def merge_loci_df(loci, fraction):
         cond = (overlap / len_cur >= fraction) or (overlap / len_new >= fraction)
 
         if cond:
+
             cur_end = max(cur_end, end)
             cur_refs |= refs
+
             for sp, vals in coords.items():
                 if sp not in cur_coords:
                     cur_coords[sp] = set()
                 cur_coords[sp] |= vals
+
         else:
+
             merged.append((cur_chrom, cur_start, cur_end, cur_refs, cur_coords))
             cur_chrom, cur_start, cur_end = chrom, start, end
             cur_refs = refs
@@ -133,6 +140,7 @@ def merge_loci_df(loci, fraction):
     merged.append((cur_chrom, cur_start, cur_end, cur_refs, cur_coords))
 
     return merged
+
 
 
 def main():
@@ -169,10 +177,11 @@ def main():
 
         loci = []
 
-        # Load existing blacklist if present
+        # Load existing blacklist
         if blacklist_file.exists():
 
             with open(blacklist_file) as f:
+
                 for line in f:
 
                     parts = line.strip().split("\t")
@@ -214,6 +223,7 @@ def main():
             chrom, start, end = split_coord(og)
 
             coord_dict = {}
+
             if species_coord:
                 coord_dict[species] = {species_coord}
 
@@ -243,10 +253,13 @@ def main():
 
                     chrom, start, end = split_coord(og)
 
+                    coord_dict = {}
+
+                    if coord:
+                        coord_dict[args.reference] = {coord}
+
                     loci.append(
-                        (chrom, start, end,
-                         {args.reference},
-                         {coord} if coord else set())
+                        (chrom, start, end, {args.reference}, coord_dict)
                     )
 
         merged = merge_loci_df(loci, args.fraction)
@@ -254,8 +267,9 @@ def main():
         with open(blacklist_file, "w") as f:
 
             for chrom, start, end, refs, coord_dict in sorted(merged):
+
                 coords = coord_dict.get(species, set())
-                # Skip loci that have no coordinates for this species, e.g. happens when no chain covers the locus
+
                 if not coords:
                     continue
 
