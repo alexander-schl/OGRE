@@ -272,7 +272,7 @@ def get_viral_coords(coords_middle, aln_start, aln_end, query_strand):
 
 
 def align_flanks_and_insertion(header, line, outgroup_name, outgroup_path, reference, flanking_distance,
-                               reference_loci_region_dict, chrom_sizes_dict):
+                               reference_loci_region_dict, chrom_sizes_dict, extension_range):
     """
 
     Args:
@@ -417,7 +417,7 @@ def align_flanks_and_insertion(header, line, outgroup_name, outgroup_path, refer
 
     # extend middle seq if flanks don't meet threshold
     flanking_score = 0.5
-    extension_range = 100000
+    #extension_range = 100000
     for i in range(len(query_taxa)):
         if "query_coords" in query_taxa_dict[query_taxa[i]]:
             query_coords = query_taxa_dict[query_taxa[i]]["query_coords"]
@@ -902,6 +902,14 @@ def main():
         help="The tree to be used to estimate evolutionary distance and adapt sequence similarity thresholds. Branch lengths need to be in My."
     )
 
+    parser.add_argument(
+        "--extension",
+        type=int,
+        required=False,
+        default=100000,
+        help="The range by which to extend the search space during semi-global alignment when flank thresholds are not met."
+    )
+
     # Parse the command-line arguments
     args = parser.parse_args()
 
@@ -919,6 +927,7 @@ def main():
     insertion_score_lower = float(args.insertionscore_lower)
     fraction = args.fraction
     tree_path = args.tree
+    extension_range = int(args.extension)
 
     # read tree for test
     # x, y = get_evol_distance_threshold_recuction("HLmyoMyo6", "HLmyoDau2", insertion_score_upper, insertion_score_lower,
@@ -1021,7 +1030,7 @@ def main():
             query_taxa_dict = align_flanks_and_insertion(passed_lines[0], line, outgroup_genome, outgroup_path,
                                                          reference,
                                                          flanking_distance, reference_loci_region_dict,
-                                                         chrom_sizes_dict)
+                                                         chrom_sizes_dict, extension_range)
             if query_taxa_dict is not None and list(query_taxa_dict.keys())[0] != "":
                 list_of_query_taxa_dict.append(query_taxa_dict)
 
