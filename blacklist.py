@@ -3,219 +3,293 @@ import pandas as pd
 from pathlib import Path
 import glob
 import os
+import re
+
+COORD_RE = re.compile(r"^[^:\s]+:\d+-\d+$")
 
 
-def parse_locus_entry(line):
-    """Parse a blacklist line into (chrom, start, end, refs)."""
-    locus, refs = line.strip().split("\t", 1)
-    chrom, coords = locus.split(":")
-    start, end = map(int, coords.split("-"))
-    refs = set(refs.split(","))
-    return chrom, start, end, refs
+def parse_coord(val, remove_species_prefix=False):
+    """Parse coordinate and remove species prefix."""
+    if not val:
+        return None
+
+    val = str(val).strip()
+
+    if val in {"", "NA", "NaN", "nan", "None", ".", "-", "NULL"}:
+        return None
+
+    # Ignore values like species_None
+    if "_None" in val:
+        return None
+
+    # remove species prefix
+    if remove_species_prefix:
+        val = val.split("_",1)[1]
+
+    if not COORD_RE.match(val):
+        return None
+
+    return val
+
+
+def split_coord(coord):
+    chrom, rest = coord.split(":")
+    start, end = map(int, rest.split("-"))
+    return chrom, start, end
 
 
 def locus_str(chrom, start, end):
     return f"{chrom}:{start}-{end}"
 
 
-def extend_coords(start, end, flank_size):
-    start = max(1, start - flank_size)
-    end = end + flank_size
-    return start, end
+def extend_coord(coord, flank):
+    chrom, start, end = split_coord(coord)
+    start = max(1, start - flank)
+    end += flank
+    return locus_str(chrom, start, end)
 
 
-def merge_loci_df(loci, fraction, require_fraction=True):
-    """
-    Merge loci into non-overlapping intervals.
-    loci: list of (chrom, start, end, refs) where refs is a list of reference strings
-    """
-    if not loci:
+def merge_viral_coords(coords, fraction):
+
+    if not coords:
         return []
 
-    df = pd.DataFrame(loci, columns=["chrom", "start", "end", "refs"])
-    df = df.sort_values(["chrom", "start", "end"]).reset_index(drop=True)
+    coords = sorted(coords)
 
     merged = []
-    cur_chrom, cur_start, cur_end, cur_refs = df.iloc[0]
-    cur_refs = list(cur_refs)  # ensure list
+    cur_chrom, cur_start, cur_end = coords[0]
 
-    for _, row in df.iloc[1:].iterrows():
-        chrom, start, end, refs = row
-        refs = list(refs)
+    for chrom, start, end in coords[1:]:
 
         if chrom != cur_chrom:
-            merged.append((cur_chrom, cur_start, cur_end, cur_refs))
-            cur_chrom, cur_start, cur_end, cur_refs = chrom, start, end, refs
+            merged.append((cur_chrom, cur_start, cur_end))
+            cur_chrom, cur_start, cur_end = chrom, start, end
             continue
 
-        # check overlap
-        if require_fraction:
-            overlap_start = max(cur_start, start)
-            overlap_end = min(cur_end, end)
-            overlap = max(0, overlap_end - overlap_start + 1)
-            len_cur = cur_end - cur_start + 1
-            len_new = end - start + 1
-            cond = (overlap / len_cur >= fraction) or (overlap / len_new >= fraction)
-        else:
-            cond = start <= cur_end
+        overlap_start = max(cur_start, start)
+        overlap_end = min(cur_end, end)
+        overlap = max(0, overlap_end - overlap_start + 1)
 
-        if cond:
+        len_cur = cur_end - cur_start + 1
+        len_new = end - start + 1
+
+        if (overlap / len_cur >= fraction) or (overlap / len_new >= fraction):
             cur_end = max(cur_end, end)
-            # merge references preserving order & uniqueness
-            for r in refs:
-                if r not in cur_refs:
-                    cur_refs.append(r)
         else:
-            merged.append((cur_chrom, cur_start, cur_end, cur_refs))
-            cur_chrom, cur_start, cur_end, cur_refs = chrom, start, end, refs
+            merged.append((cur_chrom, cur_start, cur_end))
+            cur_chrom, cur_start, cur_end = chrom, start, end
 
-    merged.append((cur_chrom, cur_start, cur_end, cur_refs))
+    merged.append((cur_chrom, cur_start, cur_end))
     return merged
 
 
-def filter_overlaps(overlap_loci, blacklist_loci, fraction):
-    """
-    Keep overlap loci only if >=fraction% covered in either direction by some blacklist locus.
-    Both inputs are lists of (chrom, start, end, refs).
-    """
-    if not overlap_loci or not blacklist_loci:
+
+def merge_loci_df(loci, fraction):
+
+    if not loci:
         return []
 
-    df_ov = pd.DataFrame(overlap_loci, columns=["chrom", "start", "end", "refs"])
-    df_bl = pd.DataFrame(blacklist_loci, columns=["chrom", "start", "end", "refs"])
+    df = pd.DataFrame(loci, columns=["chrom", "start", "end", "refs", "coord_dict"])
+    df = df.sort_values(["chrom", "start", "end"]).reset_index(drop=True)
 
-    keep = []
-    for chrom, group in df_ov.groupby("chrom"):
-        bl = df_bl[df_bl["chrom"] == chrom]
-        if bl.empty:
+    merged = []
+
+    cur_chrom, cur_start, cur_end, cur_refs, cur_coords = df.iloc[0]
+    cur_refs = set(cur_refs)
+    cur_coords = {k: set(v) for k, v in cur_coords.items()}
+
+    for _, row in df.iloc[1:].iterrows():
+
+        chrom, start, end, refs, coords = row
+        refs = set(refs)
+        coords = {k: set(v) for k, v in coords.items()}
+
+        if chrom != cur_chrom:
+            merged.append((cur_chrom, cur_start, cur_end, cur_refs, cur_coords))
+            cur_chrom, cur_start, cur_end = chrom, start, end
+            cur_refs = refs
+            cur_coords = coords
             continue
-        for _, ov in group.iterrows():
-            ov_len = ov.end - ov.start + 1
-            overlap_start = bl["start"].clip(lower=ov.start)
-            overlap_end = bl["end"].clip(upper=ov.end)
-            overlap_len = (overlap_end - overlap_start + 1).clip(lower=0)
-            bl_len = bl["end"] - bl["start"] + 1
-            cond = (overlap_len / ov_len >= fraction) | (overlap_len / bl_len >= fraction)
-            if any(cond):
-                keep.append((chrom, ov.start, ov.end, set(ov.refs)))
-    return keep
+
+        overlap_start = max(cur_start, start)
+        overlap_end = min(cur_end, end)
+        overlap = max(0, overlap_end - overlap_start + 1)
+
+        len_cur = cur_end - cur_start + 1
+        len_new = end - start + 1
+
+        cond = (overlap / len_cur >= fraction) or (overlap / len_new >= fraction)
+
+        if cond:
+
+            cur_end = max(cur_end, end)
+            cur_refs |= refs
+
+            for sp, vals in coords.items():
+                if sp not in cur_coords:
+                    cur_coords[sp] = set()
+                cur_coords[sp] |= vals
+
+        else:
+
+            merged.append((cur_chrom, cur_start, cur_end, cur_refs, cur_coords))
+            cur_chrom, cur_start, cur_end = chrom, start, end
+            cur_refs = refs
+            cur_coords = coords
+
+    merged.append((cur_chrom, cur_start, cur_end, cur_refs, cur_coords))
+
+    return merged
+
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Process and save output to a specified file.")
 
-    parser.add_argument(
-        "-i", "--input",
-        type=str,
-        required=True,
-        help="The path of the combined evidence file for a reference."
-    )
+    parser = argparse.ArgumentParser()
 
-    parser.add_argument(
-        "--overlapped",
-        type=str,
-        required=True,
-        help="The glob path of the loci that overlapped with loci in the current blacklists and now need to be merged together."
-    )
+    parser.add_argument("-i", "--input", required=True)
+    parser.add_argument("--overlapped", required=True)
+    parser.add_argument("-r", "--reference", required=True)
+    parser.add_argument("-o", "--output", required=True)
 
-    parser.add_argument(
-        "-r", "--reference",
-        type=str,
-        required=True,
-        help="The name of the reference used to create the evidence file."
-    )
-
-    parser.add_argument(
-        "-o", "--output",
-        type=str,
-        required=True,
-        help="The output folder with the blacklist files. Creates the files if they don't exist."
-    )
-
-    parser.add_argument(
-        "--flank_size",
-        type=int,
-        required=False,
-        default=50,
-        help="The flank size used in the indel_verification step."
-    )
-
-    parser.add_argument(
-        "--fraction",
-        type=float,
-        required=False,
-        default=0.5,
-        help="The minimal amount of overlap for a blacklisted locus and a potential EVE to be considered identical."
-    )
+    parser.add_argument("--flank_size", type=int, default=50)
+    parser.add_argument("--fraction", type=float, default=0.5)
 
     args = parser.parse_args()
 
-    input_file = args.input
-    overlap_file_glob = args.overlapped
-    output_folder = args.output
-    reference = args.reference
-    flank_size = args.flank_size
-    fraction = args.fraction
+    df = pd.read_csv(args.input, sep="\t", dtype=str).fillna("")
 
-    outdir = Path(output_folder)
+    outgroup_col = next((c for c in df.columns if c.startswith("viral_indel_locus_")), None)
+    if outgroup_col is None:
+        raise ValueError("No viral_indel_locus_ column found")
+
+    overlap_files = glob.glob(args.overlapped)
+
+    outdir = Path(args.output)
     outdir.mkdir(parents=True, exist_ok=True)
 
-    overlap_files = glob.glob(overlap_file_glob)
-
-    # Read TSV
-    df = pd.read_csv(input_file, sep="\t", dtype=str).fillna("")
-
-    viral_locus_col = next((c for c in df.columns if c.startswith("viral_indel_locus_")), None)
-    if viral_locus_col is None:
-        raise ValueError("No column starting with 'viral_indel_locus_' found.")
-
     for col in [c for c in df.columns if c.endswith("_indel_presence")]:
-        prefix = col[:-len("_indel_presence")]
-        blacklist_file = outdir / f"{prefix}_blacklist.tsv"
+
+        species = col.replace("_indel_presence", "")
+        coord_col = f"{species}_viral_alignment_coords"
+
+        blacklist_file = outdir / f"{species}_blacklist.tsv"
+
+        loci = []
 
         # Load existing blacklist
-        existing_coords = []
         if blacklist_file.exists():
-            with open(blacklist_file, "r") as bf:
-                for line in bf:
-                    if line.strip():
-                        existing_coords.append(parse_locus_entry(line))
 
-        # Add evidence loci (always, merged with any overlap)
-        evidence_coords = []
-        for _, row in df.iterrows():
-            value = str(row[col])
-            if value.endswith(("+", "?")):
-                locus_value = str(row[viral_locus_col])
-                chrom, start, end = locus_value.split(":")[0], *map(int, locus_value.split(":")[1].split("-"))
-                start, end = extend_coords(start, end, flank_size)
-                evidence_coords.append((chrom, start, end, {reference}))
-        existing_coords.extend(evidence_coords)
-        existing_coords = merge_loci_df(existing_coords, fraction, require_fraction=False)
+            with open(blacklist_file) as f:
 
-        # Add loci from overlapped files (only if >=80% overlap with existing)
-        overlap_coords = []
-        for ov_file in overlap_files:
-            with open(ov_file, "r") as f:
                 for line in f:
-                    locus = line.strip()
-                    if not locus:
+
+                    parts = line.strip().split("\t")
+
+                    if len(parts) < 3:
                         continue
-                    chrom, coords = locus.split(":")
-                    start, end = map(int, coords.split("-"))
-                    start, end = extend_coords(start, end, flank_size)
-                    overlap_coords.append((chrom, start, end, {reference}))
-        filtered_overlap = filter_overlaps(overlap_coords, existing_coords, fraction)
-        existing_coords.extend(filtered_overlap)
-        existing_coords = merge_loci_df(existing_coords, fraction, require_fraction=True)
 
-        # Write updated blacklist
+                    og, refs, coords = parts
+
+                    chrom, start, end = split_coord(og)
+
+                    ref_set = set(refs.split(",")) if refs else set()
+
+                    coord_dict = {}
+
+                    if coords:
+                        coord_dict[species] = set(coords.split(","))
+
+                    loci.append(
+                        (chrom, start, end, ref_set, coord_dict)
+                    )
+
+        # Evidence from TSV
+        for _, row in df.iterrows():
+
+            value = str(row[col])
+
+            if not value.endswith(("+", "?")):
+                continue
+
+            og = row[outgroup_col].strip()
+            if not og:
+                continue
+
+            og = extend_coord(og, args.flank_size)
+
+            species_coord = parse_coord(row.get(coord_col, ""), True)
+
+            chrom, start, end = split_coord(og)
+
+            coord_dict = {}
+
+            if species_coord:
+                coord_dict[species] = {species_coord}
+
+            loci.append(
+                (chrom, start, end, {args.reference}, coord_dict)
+            )
+
+        # Evidence from overlap files
+        for ov_file in overlap_files:
+
+            with open(ov_file) as f:
+
+                for line in f:
+
+                    parts = line.strip().split()
+
+                    if len(parts) < 2:
+                        continue
+
+                    og = parts[0]
+                    coord = parts[1]
+
+                    if not og:
+                        continue
+
+                    og = extend_coord(og, args.flank_size)
+
+                    chrom, start, end = split_coord(og)
+
+                    coord_dict = {}
+
+                    if coord:
+                        coord_dict[args.reference] = {coord}
+
+                    loci.append(
+                        (chrom, start, end, {args.reference}, coord_dict)
+                    )
+
+        merged = merge_loci_df(loci, args.fraction)
+
         with open(blacklist_file, "w") as f:
-            for chrom, start, end, refs in sorted(existing_coords):
-                ref_str = ",".join(refs)
-                f.write(f"{locus_str(chrom, start, end)}\t{ref_str}\n")
 
-    # Delete overlap files at the very end
+            for chrom, start, end, refs, coord_dict in sorted(merged):
+
+                coords = coord_dict.get(species, set())
+
+                if not coords:
+                    continue
+
+                coord_intervals = [split_coord(c) for c in coords]
+
+                coord_intervals = merge_viral_coords(
+                    coord_intervals,
+                    args.fraction
+                )
+
+                merged_coords = [
+                    locus_str(c, s, e) for c, s, e in coord_intervals
+                ]
+
+                f.write(
+                    f"{locus_str(chrom,start,end)}\t"
+                    f"{','.join(sorted(refs))}\t"
+                    f"{','.join(merged_coords)}\n"
+                )
+
     for ov_file in overlap_files:
         try:
             os.remove(ov_file)

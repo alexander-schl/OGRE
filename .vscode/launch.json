@@ -1,0 +1,150 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "Python Debugger: Current File",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "${file}",
+            "console": "integratedTerminal"
+        },
+        {
+            "name": "Mapping indels to tree fractions",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "/projects/project-aschleiter/src/ogre/mapping_indels_to_tree_fractions.py",
+            "console": "integratedTerminal",
+            "cwd": "/projects/project-aschleiter/viruses/analysis/mapping_phyllostomids_HLnocLep2_1M_reverse",
+            "args": [
+                "-i",
+                "./HL*/*_evidence.txt",
+                "-t",
+                "/projects/project-aschleiter/viruses/bats/tree/tree21fam_phyllos_HLnocLep2_time_scaled.tree",
+                "-o",
+                "tree/mapping_eves_HLnocLep2_numbers.nwk",
+                "-v",
+                "--evalue",
+                "1e-20"
+            ]
+        },
+        {
+            "name": "Indel verification HLmyoDau2 with blacklsit",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "/projects/project-aschleiter/src/ogre/indel_verification.py",
+            "console": "integratedTerminal",
+            "cwd": "/projects/project-aschleiter/viruses/analysis/blacklist_test",
+            "args": [
+                "-i",
+                "HLmyoDau2/indel_search/HLrhiFer5_sites_part_1061.tsv",
+                "--outgroup",
+                "HLrhiFer5",
+                "-f",
+                "50",
+                "-r",
+                "HLmyoDau2",
+                "--blacklist",
+                "blacklists/HLmyoDau2_blacklist.tsv",
+                "-m",
+                "HLmyoDau2/HLmyoDau2_eve_candidates.tsv",
+                "--output",
+                "HLmyoDau2/indel_search/HLrhiFer5_sites_part_1061.tsv.out",
+                "--tree",
+                "/projects/project-aschleiter/viruses/bats/tree/tree21fam_vesper_time_scaled.tree"
+
+            ]
+        },
+        {
+            "name": "Blacklist test real data HLmyoMyo6",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "/projects/project-aschleiter/src/ogre/blacklist.py",
+            "console": "integratedTerminal",
+            "cwd": "/projects/project-aschleiter/viruses/analysis/mapping_vesper",
+            "args": [
+                "-i",
+                "HLmyoMyo6/HLmyoMyo6_evidence.txt",
+                "--overlapped",
+                "HLmyoMyo6/indel_search/HLrhiFer5_sites_part_*tsv.out.removed_loci",
+                "-o",
+                "blacklists",
+                "-r",
+                "HLmyoMyo6"
+            ]
+        },
+        {
+            "name": "Blacklist test real data HLmyoDau2",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "/projects/project-aschleiter/src/ogre/blacklist.py",
+            "console": "integratedTerminal",
+            "cwd": "/projects/project-aschleiter/viruses/analysis/mapping_vesper",
+            "args": [
+                "-i",
+                "HLmyoDau2/HLmyoDau2_evidence.txt",
+                "--overlapped",
+                "HLmyoDau2/indel_search/HLrhiFer5_sites_part_*tsv.out.removed_loci",
+                "-o",
+                "blacklists",
+                "-r",
+                "HLmyoDau2"
+            ]
+        },
+        {
+            "name": "Blacklist test real data HLmyoPil1",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "/projects/project-aschleiter/src/ogre/blacklist.py",
+            "console": "integratedTerminal",
+            "cwd": "/projects/project-aschleiter/viruses/analysis/mapping_vesper",
+            "args": [
+                "-i",
+                "HLmyoPil1/HLmyoPil1_evidence.txt",
+                "--overlapped",
+                "HLmyoPil1/indel_search/HLrhiFer5_sites_part_*tsv.out.removed_loci",
+                "-o",
+                "blacklists",
+                "-r",
+                "HLmyoPil1"
+            ]
+        },
+        {
+            "name": "Blacklist test real data HLantPal2",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "/projects/project-aschleiter/src/ogre/blacklist.py",
+            "console": "integratedTerminal",
+            "cwd": "/projects/project-aschleiter/viruses/analysis/mapping_vesper",
+            "args": [
+                "-i",
+                "HLantPal2/HLantPal2_evidence.txt",
+                "--overlapped",
+                "HLantPal2/indel_search/HLrhiFer5_sites_part_*tsv.out.removed_loci",
+                "-o",
+                "blacklists",
+                "-r",
+                "HLantPal2"
+            ]
+        },
+        {
+            "name": "Blacklist test custom data",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "/projects/project-aschleiter/src/ogre/blacklist.py",
+            "console": "integratedTerminal",
+            "cwd": "/projects/project-aschleiter/viruses/analysis/blacklist_test_custom",
+            "args": [
+                "-i",
+                "HLsp2_test_evidence.txt",
+                "--overlapped",
+                "none*",
+                "-o",
+                "blacklists",
+                "-r",
+                "HLsp2",
+                "--flank_size",
+                "0"
+            ]
+        }
+    ]
+}

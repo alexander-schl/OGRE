@@ -11,8 +11,7 @@ import logging
 import pandas as pd
 from ete3 import Tree
 import math
-
-import traceback
+import re
 
 MATRIX = "/projects/project-aschleiter/src/master_scripts/substitution_matrix.txt"
 
@@ -35,17 +34,7 @@ def setup_logger(logfile_path: str, verbose: bool = False):
     )
 
 
-def create_reference_loci_region_dict(reference_insertion_loci, eve_candidates):
-    """
-    Create dictionary mapping insertion sequences in reference species (as identified from the outgroup perspective) to EVE candidates in that species.
-
-    Args:
-        reference_insertion_loci (list): coordinates of insertion sequences in reference species (as identified from the outgroup perspective)
-        eve_candidates (list): coordinates of EVE candidates in reference species
-
-    Returns: Dictionary, keys are insertion sequence coordinates, values are EVE candidate coordinates
-
-    """
+def create_reference_loci_region_dict(reference_insertion_loci, regions_for_mapping_file):
     # Build BED string in memory
     bed_lines = []
     for locus in reference_insertion_loci:
@@ -198,49 +187,39 @@ def align_with_parasail(s1, s2, align_viral_region=False):
     if len(s1seq) == 0 or len(s2seq) == 0:
         return 0
     if align_viral_region:
-        # use sg_dx to not penalize gaps at beginning and end of s1, even though according to the github it should be qx,
-        # however, the docs have a different interpretation of what a gap is than the paper they reference....
-        result = parasail.sg_dx_trace(s1seq, s2seq, 400, 30, matrix)
+        return match_score, aln_start, aln_end
     else:
-        result = parasail.sg_trace(s1seq, s2seq, 400, 30, matrix)
-    try:
-        s = str(result.cigar.decode).strip()
-    except AttributeError:
-        print(s1)
-        print(s2)
-        traceback.print_exc()
+        return match_score
 
-    x = result.get_traceback()
 
-    matches = 0
-    for i, char in enumerate(s):
-        if char == "=":
-            j = i - 1
-            num = ""
-            while s[j].isdigit():
-                num = s[j] + num
-                j -= 1
-            if num == "":
-                print("num is empty!")
-            matches += int(num)
+def get_viral_coords(coords_middle, aln_start, aln_end, query_strand):
+    """
+    Calculate coordinates of potential viral integration based on semi-global alignment.
 
-    # print("\nMatches: {}".format(matches))
+    Args:
+        coords_middle: Coordinate of middle sequence
+        aln_start: Alignment offset start coordinate
+        aln_end: Alingment offset end coordinate
 
-    if align_viral_region:
-        match_score = float(matches) / len(s1seq)
-        logger.info(f"Viral region match score is {match_score} for {s1.id} and {s2.id}")
+    Returns:
+
+    """
+    chrom, coords = coords_middle.split(":")
+    start, end = coords.split("-")
+    start, end = int(start), int(end)
+    # add offset from alignment to get coordinates of viral sequence
+    if query_strand == "+":
+        viral_start = start + aln_start
+        viral_end = start + aln_end
     else:
-        match_score = float(matches) / len_longer_seq
-        logger.info(f"Flank match score is {match_score} for {s1.id} and {s2.id}")
-
-    logger.debug(f"{s1.id}:\t{x.query}")
-    logger.debug(f"{s2.id}:\t{x.ref}")
-
-    return match_score
+        viral_start = end - aln_end
+        viral_end = end - aln_start
+    viral_coords_string = f"{chrom}:{viral_start}-{viral_end}"
+    return viral_coords_string
 
 
 def align_flanks_and_insertion(header, line, outgroup_name, outgroup_path, reference, flanking_distance,
-                               reference_loci_region_dict, chrom_sizes_dict):
+                               reference_loci_region_dict, chrom_sizes_dict, extension_range):
     """
 
     Args:
@@ -385,7 +364,7 @@ def align_flanks_and_insertion(header, line, outgroup_name, outgroup_path, refer
 
     # extend middle seq if flanks don't meet threshold
     flanking_score = 0.5
-    extension_range = 100000
+    #extension_range = 100000
     for i in range(len(query_taxa)):
         if "query_coords" in query_taxa_dict[query_taxa[i]]:
             query_coords = query_taxa_dict[query_taxa[i]]["query_coords"]
@@ -432,34 +411,55 @@ def align_flanks_and_insertion(header, line, outgroup_name, outgroup_path, refer
 
     # compare inserted sequences of queries against query where originally EVEs were found
     ref_query_middle = query_taxa_dict[reference]["query_seq_middle"]
+    ref_query_middle_coords = str(query_taxa_dict[reference]["query_seq_middle"].id).split("_",1)[1]
+    query_taxa_dict[reference]["viral_alignment_coords"] =  ref_query_middle_coords
     for i in range(len(query_seqs_middle)):
-        # if 0.75 * len(ref_query_middle) <= len(query_seqs_middle[i]) <= 1.25 * len(ref_query_middle):
-        # align with prank because the sequences get too large for parasail
-        # score_middle = align_with_prank(ref_query_middle, query_seqs_middle[i])
-        # else:
-        #    score_middle = 0
         if query_taxa_dict[query_taxa[i]]["query_seq_middle_extended"]:
-            if len(query_seqs_middle[i]) <= 400000:
+            if len(query_seqs_middle[i]) <= (extension_range * 2 + 100000):
                 # score_middle = align_with_prank(ref_query_middle, query_seqs_middle[i])
-                score_middle = align_with_parasail(ref_query_middle,
-                                                   query_taxa_dict[query_taxa[i]]["query_seq_middle_extended"], True)
+                score_middle, aln_start, aln_end = align_with_parasail(ref_query_middle,
+                                                                       query_taxa_dict[query_taxa[i]][
+                                                                           "query_seq_middle_extended"], True)
+                if aln_start is not None and aln_end is not None:
+                    _, _, _, query_strand = query_taxa_dict[query_taxa[i]]["query_coords"].split(",")
+                    viral_alignment_coords = get_viral_coords(
+                        query_taxa_dict[query_taxa[i]]["query_seq_middle_coords_extended"], aln_start, aln_end,
+                        query_strand)
+                else:
+                    viral_alignment_coords = None
+                query_taxa_dict[query_taxa[i]]["viral_alignment_coords"] = viral_alignment_coords
+
             else:
                 score_middle = -1
+                query_taxa_dict[query_taxa[i]]["viral_alignment_coords"] = None
         else:
             if len(query_seqs_middle[i]) <= 200000:
                 # score_middle = align_with_prank(ref_query_middle, query_seqs_middle[i])
-                score_middle = align_with_parasail(ref_query_middle, query_seqs_middle[i], True)
+                score_middle, aln_start, aln_end = align_with_parasail(ref_query_middle, query_seqs_middle[i], True)
+                if aln_start is not None and aln_end is not None:
+                    _, _, _, query_strand = query_taxa_dict[query_taxa[i]]["query_coords"].split(",")
+                    viral_alignment_coords = get_viral_coords(
+                        query_seqs_middle_coords[i], aln_start, aln_end, query_strand)
+                else:
+                    viral_alignment_coords = None
+                query_taxa_dict[query_taxa[i]]["viral_alignment_coords"] = viral_alignment_coords
             else:
                 score_middle = -1
+                query_taxa_dict[query_taxa[i]]["viral_alignment_coords"] = None
 
         query_taxa_dict[query_taxa[i]]["score_middle"] = score_middle
         query_taxa_dict[query_taxa[i]]["middle_coords"] = query_seqs_middle_coords[i]
 
     # append the outgroup, only the insertion will later decide if the insertion is present in the outgroup
-    # ref_middle_score = align_with_prank(outgroup_seq_middle, query_taxa_dict[reference]["query_seq_middle"])
-    outgroup_middle_score = align_with_parasail(ref_query_middle, outgroup_seq_middle, True)
+    outgroup_middle_score, aln_start, aln_end = align_with_parasail(ref_query_middle, outgroup_seq_middle, True)
     outgroupname = os.path.basename(os.path.dirname(outgroup_path))
     query_taxa_dict[outgroupname] = dict()
+
+    outgroup_middle_coords = f"{outgroup_chr}:{outgroup_upstream_coord}-{outgroup_downstream_coord}"
+    viral_alignment_coords = get_viral_coords(
+        outgroup_middle_coords, aln_start, aln_end, "+")
+    query_taxa_dict[outgroupname]["viral_alignment_coords"] = viral_alignment_coords
+
     query_taxa_dict[outgroupname]["score_upstream"] = 1.0
     query_taxa_dict[outgroupname]["score_downstream"] = 1.0
     query_taxa_dict[outgroupname]["score_middle"] = outgroup_middle_score
@@ -468,7 +468,7 @@ def align_flanks_and_insertion(header, line, outgroup_name, outgroup_path, refer
     query_taxa_dict[outgroupname][
         "flankdown_coords"] = f"{outgroup_chr}:{outgroup_downstream_coord}-{outgroup_downstream_coord + flanking_distance}"
     query_taxa_dict[outgroupname][
-        "middle_coords"] = f"{outgroup_chr}:{outgroup_upstream_coord}-{outgroup_downstream_coord}"
+        "middle_coords"] = outgroup_middle_coords
     query_taxa_dict[outgroupname]["query_seq_middle_coords_extended"] = None
     query_taxa_dict[outgroupname]["query_seq_middle_extended"] = None
 
@@ -486,6 +486,7 @@ def safe_format(val):
 
 
 def get_leaf(tree, name):
+    """Returns leaf node from ETE3 tree."""
     nodes = tree.search_nodes(name=name)
     if not nodes:
         raise KeyError(f"Species '{name}' not found in tree (exact match required).")
@@ -585,7 +586,7 @@ def verfiy_indel(list_of_query_taxa_dict, evidence_header, output, flanking_scor
                     score_down = float(query_taxa_dict[key]["score_downstream"])
                     score_middle = float(query_taxa_dict[key]["score_middle"])
                 except KeyError:  # in case of empty key -> no chain was covering that position
-                    line += f"{key}_{"?"}\t{"~"}\t{"~"}\t{key}_{None}\t{"~"}\t{key}_{None}\t{"~"}\t{key}_{None}\t{key}_{None}\t"
+                    line += f"{key}_{"?"}\t{"~"}\t{"~"}\t{key}_{None}\t{"~"}\t{key}_{None}\t{"~"}\t{key}_{None}\t{key}_{None}\t{key}_{None}\t"
                     continue
 
                 # get custom sequence similarity thresholds
@@ -649,6 +650,7 @@ def verfiy_indel(list_of_query_taxa_dict, evidence_header, output, flanking_scor
                         f"{safe_format(score_middle)}\t"
                         f"{key}_{query_taxa_dict[key]['middle_coords']}\t"
                         f"{key}_{query_taxa_dict[key]['query_seq_middle_coords_extended']}\t"
+                        f"{key}_{query_taxa_dict[key]['viral_alignment_coords']}\t"
                     )
                 except KeyError as e:
                     print(f"Missing key in query_taxa_dict: {e}")
@@ -686,7 +688,7 @@ def get_chrom_sizes(query_species_list):
     return chrom_sizes_dict
 
 
-def check_overlap(locus, blacklist, flanking_distance, fraction):
+def check_overlap(locus, blacklist, fraction, flanking_distance=0):
     """
     Check if locus is covered >=fraction by any blacklisted locus,
     or if it covers >=fraction of any blacklisted locus.
@@ -712,7 +714,13 @@ def check_overlap(locus, blacklist, flanking_distance, fraction):
 
     # Convert blacklist to DataFrame
     df = pd.DataFrame([bl.split(":") for bl in blacklist], columns=["chrom", "coords"])
-    df[["start", "end"]] = df["coords"].str.split("-", expand=True).astype(int)
+    try:
+        df[["start", "end"]] = df["coords"].str.split("-", expand=True).astype(int)
+    except:
+        bad_rows = df[~df["coords"].str.contains("-", na=False)]
+        print("Malformed coords:")
+        print(bad_rows)
+
     df = df.drop(columns="coords")
 
     # Filter same chromosome
@@ -732,10 +740,10 @@ def check_overlap(locus, blacklist, flanking_distance, fraction):
     logger.info(f"locus_len:{locus_len}")
     logger.info(f"bl_lengths:{bl_lengths}")
 
-    # Condition: overlap covers >=80% of locus OR >=80% of blacklist
+    # Condition: overlap covers >=fraction of locus OR >=fraction of blacklist
     cond = (overlap_len / locus_len >= fraction) | (overlap_len / bl_lengths >= fraction)
-    #blacklist_cover_fraction = 0.1
-    #cond = (overlap_len / locus_len >= fraction) & (overlap_len / bl_lengths >= blacklist_cover_fraction)
+    # blacklist_cover_fraction = 0.1
+    # cond = (overlap_len / locus_len >= fraction) & (overlap_len / bl_lengths >= blacklist_cover_fraction)
     logger.warning(f"cond:{cond}")
     return cond.any()
 
@@ -841,6 +849,14 @@ def main():
         help="The tree to be used to estimate evolutionary distance and adapt sequence similarity thresholds. Branch lengths need to be in My."
     )
 
+    parser.add_argument(
+        "--extension",
+        type=int,
+        required=False,
+        default=100000,
+        help="The range by which to extend the search space during semi-global alignment when flank thresholds are not met."
+    )
+
     # Parse the command-line arguments
     args = parser.parse_args()
 
@@ -858,6 +874,7 @@ def main():
     insertion_score_lower = float(args.insertionscore_lower)
     fraction = args.fraction
     tree_path = args.tree
+    extension_range = int(args.extension)
 
     # read tree for test
     # x, y = get_evol_distance_threshold_recuction("HLmyoMyo6", "HLmyoDau2", insertion_score_upper, insertion_score_lower,
@@ -876,21 +893,49 @@ def main():
 
     passed_lines = [lines[0]]
     removed_loci = []
+
+    # create dictionary with all insertion sequences of reference as keys and  as value
+    # the start coord of the first EVE candidate and end coord of last EVE candidate in that insertion sequence
+    try:
+        reference_index = lines[0].split("\t").index(reference)
+    except:
+        logger.error("Reference sites were not found exiting...")
+        raise Exception("Reference sites were not found exiting...")
+    reference_insertion_loci = [l.split("\t")[reference_index] for l in lines[1:]]
+    reference_loci_region_dict = create_reference_loci_region_dict(reference_insertion_loci,
+                                                                   regions_for_mapping_file)
+
     if blacklist_file:
         try:
             with open(blacklist_file) as file:
                 blacklisted_lines = file.read().splitlines()
 
-            blacklisted_coordinates = [b.split("\t")[0] for b in blacklisted_lines]
-            # remove blacklisted loci
-            # lines = [l for l in lines if l.split("\t")[0] not in blacklisted_coordinates]
-            for line in lines[1:]:
-                locus = line.split("\t")[0]
-                blacklisted = check_overlap(locus, blacklisted_coordinates, flanking_distance, fraction)
+            blacklisted_coordinates_outgroup = []
+            blacklisted_coordinates_ingroup = []
+            for b_line in blacklisted_lines:
+                b_line_outgroup, _, b_line_ingroup = b_line.split("\t")
+                blacklisted_coordinates_outgroup.append(b_line_outgroup)
+                blacklisted_coordinates_ingroup.extend([bl for bl in b_line_ingroup.split(",")])
 
-                if blacklisted:
-                    logger.info(f"Locus {locus} is blacklisted. Skipping indel verification...")
-                    removed_loci.append(locus)
+            # remove blacklisted loci
+            for line in lines[1:]:
+                outgroup_locus = line.split("\t")[0]
+                blacklisted_outgroup = check_overlap(outgroup_locus, blacklisted_coordinates_outgroup, fraction,
+                                                     flanking_distance)
+
+                # if outgroup locus overlaps with blacklist,
+                # check ingroup locus to account for multiple EVEs on same insertion sequence identified by one outgroup locus
+                if blacklisted_outgroup:
+                    ingroup_reference_index = lines[0].split("\t").index(f"{reference}")
+                    reference_insertion_coords = line.split("\t")[ingroup_reference_index]
+                    r_chrom, r_start, r_end, _ = reference_insertion_coords.split(",")
+                    reference_insertion_coords_formatted = f"{r_chrom}:{r_start}-{r_end}"
+                    blacklisted_ingroup = check_overlap(reference_loci_region_dict[reference_insertion_coords_formatted],
+                                                        blacklisted_coordinates_ingroup, fraction)
+                    if blacklisted_ingroup:  # remove only if outgroup locus and ingroup locus is blacklisted
+                        removed_loci.append((outgroup_locus, reference_loci_region_dict[reference_insertion_coords_formatted]))
+                    logger.info(
+                        f"Outgroup locus {outgroup_locus} and referemce locus {reference_insertion_coords} are blacklisted. Skipping indel verification...")
                 else:
                     passed_lines.append(line)
 
@@ -899,18 +944,18 @@ def main():
             passed_lines = lines
 
     with open(f"{output_file}.removed_loci", "w") as file:
-        for locus in removed_loci:
-            file.write(f"{locus}\n")
+        for loci in removed_loci:
+            file.write(f"{loci[0]}\t{loci[1]}\n")
 
     query_species = passed_lines[0].split("\t")[6:]
 
     # load chrom sizes for every query species
     chrom_sizes_dict = get_chrom_sizes(query_species + [outgroup_genome])
 
-    evidence_header = f"viral_indel_locus_{outgroup_genome}\ttop_evalue\tvirus\t{outgroup_genome}_indel_presence\t{outgroup_genome}_indel_presence_score\t{outgroup_genome}_flankup_score\t{outgroup_genome}_flankup_coords\t{outgroup_genome}_flankdown_score\t{outgroup_genome}_flankdown_coords\t{outgroup_genome}_insertion_score\t{outgroup_genome}_insertion_coords\t{outgroup_genome}_insertion_coords_extended\t"
+    evidence_header = f"viral_indel_locus_{outgroup_genome}\ttop_evalue\tvirus\t{outgroup_genome}_indel_presence\t{outgroup_genome}_indel_presence_score\t{outgroup_genome}_flankup_score\t{outgroup_genome}_flankup_coords\t{outgroup_genome}_flankdown_score\t{outgroup_genome}_flankdown_coords\t{outgroup_genome}_insertion_score\t{outgroup_genome}_insertion_coords\t{outgroup_genome}_insertion_coords_extended\t{outgroup_genome}_viral_alignment_coords\t"
     evidence_header += "\t".join([
         f"{q}_indel_presence\t{q}_indel_presence_score\t{q}_flankup_score\t{q}_flankup_coords\t"
-        f"{q}_flankdown_score\t{q}_flankdown_coords\t{q}_insertion_score\t{q}_insertion_coords\t{q}_insertion_coords_extended"
+        f"{q}_flankdown_score\t{q}_flankdown_coords\t{q}_insertion_score\t{q}_insertion_coords\t{q}_insertion_coords_extended\t{q}_viral_alignment_coords"
         for q in query_species])
 
     # in case everything was blacklisted, wirte empty outputfile with header for blacklist script and exit
@@ -919,18 +964,6 @@ def main():
         with open(output_file, "w") as file:
             file.write(f"{evidence_header}")
         sys.exit(0)
-
-    splitlines = [l.split("\t") for l in passed_lines]
-    # extract all reference insertion loci
-    try:
-        reference_index = splitlines[0].index(reference)
-    except:
-        logger.error("Reference sites were not found exiting...")
-        raise Exception("Reference sites were not found exiting...")
-
-    reference_insertion_loci = [l[reference_index] for l in splitlines[1:]]
-    reference_loci_region_dict = create_reference_loci_region_dict(reference_insertion_loci,
-                                                                   regions_for_mapping_file)
 
     outgroup_path = os.path.join("/beegfs/projects/hillerlab/genome/gbdb-HL/", outgroup_genome,
                                  f"{outgroup_genome}.2bit")
@@ -944,7 +977,7 @@ def main():
             query_taxa_dict = align_flanks_and_insertion(passed_lines[0], line, outgroup_genome, outgroup_path,
                                                          reference,
                                                          flanking_distance, reference_loci_region_dict,
-                                                         chrom_sizes_dict)
+                                                         chrom_sizes_dict, extension_range)
             if query_taxa_dict is not None and list(query_taxa_dict.keys())[0] != "":
                 list_of_query_taxa_dict.append(query_taxa_dict)
 
