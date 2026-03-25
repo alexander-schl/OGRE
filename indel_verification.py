@@ -21,6 +21,7 @@ logger = logging.getLogger(__name__)
 
 def setup_logger(logfile_path: str, verbose: bool = False):
     """If set to DEBUG, the sequences of the semi-global alignment are printed out. Writes lots of lines..."""
+    """If set to DEBUG, the sequences of the semi-global alignment are printed out. Writes lots of lines..."""
     log_level = logging.DEBUG if verbose else logging.INFO
 
     # Ensure existing handlers don't duplicate logs
@@ -34,7 +35,28 @@ def setup_logger(logfile_path: str, verbose: bool = False):
     )
 
 
-def create_reference_loci_region_dict(reference_insertion_loci, regions_for_mapping_file):
+def create_reference_loci_region_dict(reference_insertion_loci, eve_candidates):
+    """
+    Create dictionary mapping insertion sequences in reference species (as identified from the outgroup perspective) to EVE candidates in that species.
+
+    Args:
+        reference_insertion_loci (list): coordinates of insertion sequences in reference species (as identified from the outgroup perspective)
+        eve_candidates (list): coordinates of EVE candidates in reference species
+
+    Returns: Dictionary, keys are insertion sequence coordinates, values are EVE candidate coordinates
+
+    """
+def create_reference_loci_region_dict(reference_insertion_loci, eve_candidates):
+    """
+    Create dictionary mapping insertion sequences in reference species (as identified from the outgroup perspective) to EVE candidates in that species.
+
+    Args:
+        reference_insertion_loci (list): coordinates of insertion sequences in reference species (as identified from the outgroup perspective)
+        eve_candidates (list): coordinates of EVE candidates in reference species
+
+    Returns: Dictionary, keys are insertion sequence coordinates, values are EVE candidate coordinates
+
+    """
     # Build BED string in memory
     bed_lines = []
     for locus in reference_insertion_loci:
@@ -52,6 +74,7 @@ def create_reference_loci_region_dict(reference_insertion_loci, regions_for_mapp
     logger.info(f"Starting bedtools intersect for {reference_insertion_loci}")
     # start bedtools intersect, reading from sort’s stdout
     intersect_proc = subprocess.Popen(
+        ["bedtools", "intersect", "-a", "stdin", "-b", eve_candidates, "-wa", "-wb"],
         ["bedtools", "intersect", "-a", "stdin", "-b", eve_candidates, "-wa", "-wb"],
         stdin=sort_proc.stdout,
         stdout=subprocess.PIPE,
@@ -180,12 +203,55 @@ def align_with_parasail(s1, s2, align_viral_region=False):
 
     s1seq = str(s1.seq)
     s2seq = str(s2.seq)
-    len_longer_seq = max([len(s1seq), len(s2seq)])
-    # hoxd55_path = '{}hoxd55.txt'.format(config.get('Paths', 'inputsdir', 0))
-    matrix_path = MATRIX
-    matrix = parasail.Matrix(matrix_path)
-    if len(s1seq) == 0 or len(s2seq) == 0:
-        return 0
+    len_longer_seq = max(len(s1seq), len(s2seq))
+
+    matrix = parasail.Matrix(MATRIX)
+
+    if align_viral_region:
+        result = parasail.sg_dx_trace(s1seq, s2seq, 400, 30, matrix)
+    else:
+        result = parasail.sg_trace(s1seq, s2seq, 400, 30, matrix)
+
+    cigar_bytes = result.cigar.decode  # parasail -> bytes
+    result_string = cigar_bytes.decode("utf-8")
+
+    # Traceback alignment
+    x = result.get_traceback()
+    aln_s1 = x.query
+    aln_s2 = x.ref
+
+    # get start and end coordinates of alignment
+    aln_start = None
+    aln_end = None
+    if align_viral_region:
+        for i, c in enumerate(aln_s1):
+            if c != "-":
+                aln_start = i
+                break
+
+        for i in range(len(aln_s1) - 1, -1, -1):
+            if aln_s1[i] != "-":
+                aln_end = i
+                break
+
+    # count all matches in CIGAR string
+    matches = 0
+    for length, op in re.findall(r"(\d+)([=XID])", result_string):
+        if op == "=":
+            matches += int(length)
+
+    # calc match score, percentage of matching bases
+    if align_viral_region:
+        match_score = matches / len(s1seq)
+        logger.info(f"Viral region match score: {match_score}")
+    else:
+        match_score = matches / len_longer_seq
+        logger.info(f"Flank match score: {match_score}")
+
+    # Print alignment
+    logger.debug(f"{s1.id}:\t{aln_s1}")
+    logger.debug(f"{s2.id}:\t{aln_s2}")
+
     if align_viral_region:
         return match_score, aln_start, aln_end
     else:
@@ -297,6 +363,7 @@ def align_flanks_and_insertion(header, line, outgroup_name, outgroup_path, refer
         except IndexError:
             pprint.pprint(query_taxa)
             logger.error(f"{i} does not exist in {query_taxa}!")
+            query_genome = None
             query_genome = None
 
         try:
@@ -537,6 +604,7 @@ def get_evol_distance_threshold_recuction(reference, query, insertion_score_uppe
     else:
         # calculate sequence similarity threshold reduction, assumption is 1% reduction == 4 My evol distance, 20 My to MRCA -> 0.05 threshold reduction
         reduction = (float(ref_distance) / reduction_factor) / 100
+        reduction = (float(ref_distance) / reduction_factor) / 100
         new_insertion_score_upper = round(insertion_score_upper_base - reduction, 2)
         new_insertion_score_lower = round(insertion_score_lower_base - reduction, 2)
 
@@ -568,9 +636,10 @@ def verfiy_indel(list_of_query_taxa_dict, evidence_header, output, flanking_scor
         tree (str): Path to tree that has branch lenghts in My.
 
     Returns: None.
-
     """
+    
     with open(output, "w") as file:
+        file.write(f"{evidence_header}\n")
         file.write(f"{evidence_header}\n")
         query_species.insert(0, outgroup)
         for query_taxa_dict in list_of_query_taxa_dict:
@@ -690,6 +759,17 @@ def get_chrom_sizes(query_species_list):
 
 def check_overlap(locus, blacklist, fraction, flanking_distance=0):
     """
+    Check if locus is covered >=fraction by any blacklisted locus,
+    or if it covers >=fraction of any blacklisted locus.
+
+    Args:
+        locus (str): Locus to be checked in the format chrom:start-end
+        blacklist (list): List of blacklisted locus
+        fraction (float): Fraction of blacklisted locus coverage
+        flanking_distance (int): Number of flanking bases (on each side) to consider when caluculation overlap of outgroup loci.
+
+    Returns: Boolean (True -> blacklisted)
+
     Check if locus is covered >=fraction by any blacklisted locus,
     or if it covers >=fraction of any blacklisted locus.
 
@@ -974,6 +1054,8 @@ def main():
             logger.info(f"Align flanks and insertion for {line}")
 
             # Align EVE candidates and calucalte scores
+
+            # Align EVE candidates and calucalte scores
             query_taxa_dict = align_flanks_and_insertion(passed_lines[0], line, outgroup_genome, outgroup_path,
                                                          reference,
                                                          flanking_distance, reference_loci_region_dict,
@@ -981,6 +1063,7 @@ def main():
             if query_taxa_dict is not None and list(query_taxa_dict.keys())[0] != "":
                 list_of_query_taxa_dict.append(query_taxa_dict)
 
+    # Decide if EVE is present, ambiguous, or absent
     # Decide if EVE is present, ambiguous, or absent
     verfiy_indel(list_of_query_taxa_dict, evidence_header, output_file, flanking_score, insertion_score_upper,
                  insertion_score_lower, query_species, outgroup_genome, reference, tree_path)
