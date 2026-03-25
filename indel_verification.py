@@ -21,7 +21,6 @@ logger = logging.getLogger(__name__)
 
 def setup_logger(logfile_path: str, verbose: bool = False):
     """If set to DEBUG, the sequences of the semi-global alignment are printed out. Writes lots of lines..."""
-    """If set to DEBUG, the sequences of the semi-global alignment are printed out. Writes lots of lines..."""
     log_level = logging.DEBUG if verbose else logging.INFO
 
     # Ensure existing handlers don't duplicate logs
@@ -35,17 +34,6 @@ def setup_logger(logfile_path: str, verbose: bool = False):
     )
 
 
-def create_reference_loci_region_dict(reference_insertion_loci, eve_candidates):
-    """
-    Create dictionary mapping insertion sequences in reference species (as identified from the outgroup perspective) to EVE candidates in that species.
-
-    Args:
-        reference_insertion_loci (list): coordinates of insertion sequences in reference species (as identified from the outgroup perspective)
-        eve_candidates (list): coordinates of EVE candidates in reference species
-
-    Returns: Dictionary, keys are insertion sequence coordinates, values are EVE candidate coordinates
-
-    """
 def create_reference_loci_region_dict(reference_insertion_loci, eve_candidates):
     """
     Create dictionary mapping insertion sequences in reference species (as identified from the outgroup perspective) to EVE candidates in that species.
@@ -74,7 +62,6 @@ def create_reference_loci_region_dict(reference_insertion_loci, eve_candidates):
     logger.info(f"Starting bedtools intersect for {reference_insertion_loci}")
     # start bedtools intersect, reading from sort’s stdout
     intersect_proc = subprocess.Popen(
-        ["bedtools", "intersect", "-a", "stdin", "-b", eve_candidates, "-wa", "-wb"],
         ["bedtools", "intersect", "-a", "stdin", "-b", eve_candidates, "-wa", "-wb"],
         stdin=sort_proc.stdout,
         stdout=subprocess.PIPE,
@@ -364,7 +351,6 @@ def align_flanks_and_insertion(header, line, outgroup_name, outgroup_path, refer
             pprint.pprint(query_taxa)
             logger.error(f"{i} does not exist in {query_taxa}!")
             query_genome = None
-            query_genome = None
 
         try:
             query_chr, query_start, query_end, query_strand = query_coords.split(",")
@@ -604,7 +590,6 @@ def get_evol_distance_threshold_recuction(reference, query, insertion_score_uppe
     else:
         # calculate sequence similarity threshold reduction, assumption is 1% reduction == 4 My evol distance, 20 My to MRCA -> 0.05 threshold reduction
         reduction = (float(ref_distance) / reduction_factor) / 100
-        reduction = (float(ref_distance) / reduction_factor) / 100
         new_insertion_score_upper = round(insertion_score_upper_base - reduction, 2)
         new_insertion_score_lower = round(insertion_score_lower_base - reduction, 2)
 
@@ -636,10 +621,9 @@ def verfiy_indel(list_of_query_taxa_dict, evidence_header, output, flanking_scor
         tree (str): Path to tree that has branch lenghts in My.
 
     Returns: None.
+
     """
-    
     with open(output, "w") as file:
-        file.write(f"{evidence_header}\n")
         file.write(f"{evidence_header}\n")
         query_species.insert(0, outgroup)
         for query_taxa_dict in list_of_query_taxa_dict:
@@ -759,17 +743,6 @@ def get_chrom_sizes(query_species_list):
 
 def check_overlap(locus, blacklist, fraction, flanking_distance=0):
     """
-    Check if locus is covered >=fraction by any blacklisted locus,
-    or if it covers >=fraction of any blacklisted locus.
-
-    Args:
-        locus (str): Locus to be checked in the format chrom:start-end
-        blacklist (list): List of blacklisted locus
-        fraction (float): Fraction of blacklisted locus coverage
-        flanking_distance (int): Number of flanking bases (on each side) to consider when caluculation overlap of outgroup loci.
-
-    Returns: Boolean (True -> blacklisted)
-
     Check if locus is covered >=fraction by any blacklisted locus,
     or if it covers >=fraction of any blacklisted locus.
 
@@ -1054,8 +1027,6 @@ def main():
             logger.info(f"Align flanks and insertion for {line}")
 
             # Align EVE candidates and calucalte scores
-
-            # Align EVE candidates and calucalte scores
             query_taxa_dict = align_flanks_and_insertion(passed_lines[0], line, outgroup_genome, outgroup_path,
                                                          reference,
                                                          flanking_distance, reference_loci_region_dict,
@@ -1063,7 +1034,6 @@ def main():
             if query_taxa_dict is not None and list(query_taxa_dict.keys())[0] != "":
                 list_of_query_taxa_dict.append(query_taxa_dict)
 
-    # Decide if EVE is present, ambiguous, or absent
     # Decide if EVE is present, ambiguous, or absent
     verfiy_indel(list_of_query_taxa_dict, evidence_header, output_file, flanking_score, insertion_score_upper,
                  insertion_score_lower, query_species, outgroup_genome, reference, tree_path)
