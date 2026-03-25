@@ -26,6 +26,27 @@
                 "--evalue",
                 "1e-20"
             ]
+        },{
+            "name": "Mapping indels to tree medium mode",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "/projects/project-aschleiter/src/ogre/mapping_indels_to_tree_fractions.py",
+            "console": "integratedTerminal",
+            "cwd": "/projects/project-aschleiter/viruses/analysis/test_tree_mapping_medium",
+            "args": [
+                "-i",
+                "test_evidence_outcomes_strict.txt",
+                "-t",
+                "/projects/project-aschleiter/viruses/bats/tree/tree21fam_vesper_time_scaled.tree",
+                "-o",
+                "HLrhiFer5_numbers.nwk",
+                "-v",
+                "--evalue",
+                "1e-4",
+                "--mode",
+                "medium",
+                "--insertions"
+            ]
         },
         {
             "name": "Indel verification HLmyoDau2 with blacklsit",

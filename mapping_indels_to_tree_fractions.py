@@ -164,11 +164,11 @@ def prepare_insertions(input_file, evalue):
 
     return insertion_matrix, insertions_loci
 
-from collections import defaultdict
 
-from collections import defaultdict
 
-def map_insertions(tree, taxa_insertions, insertions_loci, homoplasy_flag):
+def map_insertions(tree, taxa_insertions, insertions_loci, mode="strict"):
+    assert mode in {"strict", "medium", "loose"}, "mode must be 'strict', 'medium', or 'loose'"
+
     unnamed_node_counter = 1
     for node in tree.traverse():
         if not node.name:
@@ -180,91 +180,159 @@ def map_insertions(tree, taxa_insertions, insertions_loci, homoplasy_flag):
     logging_results = []
 
     for i in range(num_insertions):
-        positive_taxa = [taxon for taxon, states in taxa_insertions.items() if states[i] == '+']
-        ambiguous_taxa = [taxon for taxon, states in taxa_insertions.items() if states[i] == '?']
-        absent_taxa = [taxon for taxon, states in taxa_insertions.items() if states[i] == '-']
+        positive_taxa = [t for t, s in taxa_insertions.items() if s[i] == '+']
+        ambiguous_taxa = [t for t, s in taxa_insertions.items() if s[i] == '?']
+        absent_taxa = [t for t, s in taxa_insertions.items() if s[i] == '-']
 
         if not positive_taxa:
-            continue  # No positive taxa to map
-
-        # if an EVE is only present in the reference and ambiguous in all other taxa (except the outgroup),
-        # assign it as species-specific
-        if len(positive_taxa) == 1 and len(absent_taxa) == 1:
-            absent_taxa += ambiguous_taxa
-            ambiguous_taxa = []
-
+            continue
 
         root = tree.get_tree_root()
 
-        # --- start with MRCA of positives (works for single or multiple) ---
-        current_taxa = set(positive_taxa)
-        current_mrca = tree.get_common_ancestor(current_taxa)
-        leaves_under_mrca = {leaf.name for leaf in current_mrca.iter_leaves()}
-        ignored_absent_taxa = set()
+        # ============================================================
+        # ---------------------- STRICT / LOOSE ----------------------
+        # ============================================================
+        if mode in {"strict", "loose"}:
+            homoplasy_flag = (mode == "loose")
 
-        if not homoplasy_flag:
-            if len(positive_taxa) > 1:
-                # only filter if multiple positives AND MRCA includes -
-                homoplasy_cases = leaves_under_mrca & set(absent_taxa)
-                if homoplasy_cases:
-                    logger.info(f"Homoplasy detected in {','.join(homoplasy_cases)}. "
-                                f"Skipping {insertions_loci[i]}...")
-                    continue
+            current_taxa = set(positive_taxa)
+            current_mrca = tree.get_common_ancestor(current_taxa)
+            leaves_under_mrca = {leaf.name for leaf in current_mrca.iter_leaves()}
+            ignored_absent_taxa = set()
+
+            if not homoplasy_flag:
+                if len(positive_taxa) > 1:
+                    homoplasy_cases = leaves_under_mrca & set(absent_taxa)
+                    if homoplasy_cases:
+                        logger.info(
+                            f"Homoplasy detected in {','.join(homoplasy_cases)}. "
+                            f"Skipping {insertions_loci[i]}..."
+                        )
+                        continue
+                    else:
+                        current_taxa = leaves_under_mrca
+            else:
+                ignored_absent_taxa = leaves_under_mrca & set(absent_taxa)
+                current_taxa = leaves_under_mrca
+
+            if current_mrca == root:
+                if len(positive_taxa) == 1:
+                    current_mrca = tree & positive_taxa[0]
                 else:
-                    current_taxa = leaves_under_mrca
-        else:
-            ignored_absent_taxa = leaves_under_mrca & set(absent_taxa)
-            current_taxa = leaves_under_mrca
+                    continue
 
-        # Skip if current MRCA is root
-        if current_mrca == root:
-            # For single positives, fall back to the leaf itself
-            if len(positive_taxa) == 1:
-                pos_leaf = tree & positive_taxa[0]  # get leaf node
-                current_mrca = pos_leaf
-            else:
-                continue
+            mrcas = [current_mrca]
+            included_taxa = [set(current_taxa)]
 
-        mrcas = [current_mrca]
-        included_taxa = [set(current_taxa)]
-
-        # --- Expand basally by climbing parents and adding ambiguous taxa ---
-        expanded = True
-        while expanded:
-            expanded = False
-            parent = current_mrca.up
-            if parent is None or parent == root:
-                break  # don't go past root
-
-            leaves_under_parent = {leaf.name for leaf in parent.iter_leaves()}
-            # Ambiguous taxa that would be gained if we expand
-            gained_amb = leaves_under_parent & set(ambiguous_taxa)
-
-            if not gained_amb:
-                break  # no new ambiguous taxa gained by moving up
-
-            # Check whether expansion would bring in unwanted "-" taxa
-            if homoplasy_flag:
-                if leaves_under_parent & (set(absent_taxa) - ignored_absent_taxa):
-                    break
-            else:
-                if leaves_under_parent & set(absent_taxa):
-                    break
-
-            # Expansion is allowed
-            current_mrca = parent
-            current_taxa |= gained_amb
-            if current_mrca not in mrcas:
-                mrcas.append(current_mrca)
-            included_taxa.append(set(current_taxa))
             expanded = True
+            while expanded:
+                expanded = False
+                parent = current_mrca.up
+                if parent is None or parent == root:
+                    break
 
-        # Assign insertion evenly across all accepted MRCA nodes
+                leaves_under_parent = {leaf.name for leaf in parent.iter_leaves()}
+                gained_amb = leaves_under_parent & set(ambiguous_taxa)
+
+                if not gained_amb:
+                    break
+
+                if homoplasy_flag:
+                    if leaves_under_parent & (set(absent_taxa) - ignored_absent_taxa):
+                        break
+                else:
+                    if leaves_under_parent & set(absent_taxa):
+                        break
+
+                current_mrca = parent
+                current_taxa |= gained_amb
+                if current_mrca not in mrcas:
+                    mrcas.append(current_mrca)
+                included_taxa.append(set(current_taxa))
+                expanded = True
+
+        # ============================================================
+        # ------------------------ MEDIUM ----------------------------
+        # ============================================================
+        elif mode == "medium":
+
+            # --- special case: single + taxon ---
+            if len(positive_taxa) == 1:
+                node = tree & positive_taxa[0]
+                mrcas = [node]
+                current_taxa = {positive_taxa[0]}
+
+            else:
+                pos_set = set(positive_taxa)
+                neg_set = set(absent_taxa)
+
+                # -------- Find valid starting node (Node A) --------
+                candidate_nodes = []
+
+                for node in tree.traverse("postorder"):
+                    leaves = {leaf.name for leaf in node.iter_leaves()}
+
+                    plus = len(leaves & pos_set)
+                    minus = len(leaves & neg_set)
+
+                    if plus > 0 and minus == 0:
+                        candidate_nodes.append((node, plus))
+
+                if not candidate_nodes:
+                    continue
+
+                # pick node with maximum + taxa
+                max_plus = max(p for _, p in candidate_nodes)
+                best_nodes = [n for n, p in candidate_nodes if p == max_plus]
+
+                if len(best_nodes) > 1:
+                    logger.warning(
+                        f"Ambiguous starting MRCA for {insertions_loci[i]}, skipping."
+                    )
+                    continue
+
+                current_mrca = best_nodes[0]
+                mrcas = [current_mrca]
+
+                # -------- Expand upwards --------
+                while True:
+                    parent = current_mrca.up
+                    if parent is None or parent == root:
+                        break
+
+                    parent_leaves = {leaf.name for leaf in parent.iter_leaves()}
+                    current_leaves = {leaf.name for leaf in current_mrca.iter_leaves()}
+
+                    gained = parent_leaves - current_leaves
+
+                    if not gained:
+                        break
+
+                    plus = len(gained & pos_set)
+                    minus = len(gained & neg_set)
+
+                    if plus >= minus:
+                        current_mrca = parent
+                        mrcas.append(current_mrca)
+                    else:
+                        break
+
+                current_taxa = {
+                    leaf.name for node in mrcas for leaf in node.iter_leaves()
+                }
+
+        # ============================================================
+        # ---------------------- ASSIGNMENT --------------------------
+        # ============================================================
         share = round(1.0 / len(mrcas), 3)
         for mrca_node in mrcas:
-            node_insertion_map[mrca_node.name].append((insertions_loci[i], share))
+            node_insertion_map[mrca_node.name].append(
+                (insertions_loci[i], share)
+            )
 
-        logging_results.append((insertions_loci[i], list(current_taxa), [n.name for n in mrcas]))
+        logging_results.append(
+            (insertions_loci[i], list(current_taxa), [n.name for n in mrcas])
+        )
 
     return node_insertion_map, logging_results
 
@@ -340,9 +408,16 @@ def main():
     )
 
     parser.add_argument(
-        "--homoplasy",
-        action='store_true',
-        help="Homoplasy mode. When chechking for MRCA and trying to map more basally, ignore absence in a species if at least one presence is recorded."
+        "--mode",
+        choices=["strict", "medium", "loose"],
+        default="strict",
+        help=(
+            "Mapping mode:\n"
+            "  strict  - Disallow any '-' taxa in MRCA or expansion (default).\n"
+            "  medium  - Start from the most basal node with only '+' taxa, then expand "
+            "if newly included taxa satisfy '+' >= '-'.\n"
+            "  loose   - Allow initial '-' taxa but prevent adding new ones during expansion."
+        )
     )
 
     parser.add_argument(
@@ -373,7 +448,6 @@ def main():
     tree_file = args.tree
     output_file = args.output
     insertions_flag = args.insertions
-    homoplasy_flag = args.homoplasy
     summary_file = args.summary
     evalue = args.evalue
 
@@ -408,7 +482,7 @@ def main():
         insertion_matrix, insertions_loci = prepare_insertions(input_file, evalue)
 
         # Map insertions
-        node_insertion_map, logging_results = map_insertions(tree, insertion_matrix, insertions_loci, homoplasy_flag)
+        node_insertion_map, logging_results = map_insertions(tree, insertion_matrix, insertions_loci, mode=args.mode)
         for mi in logging_results:
             logger.debug(mi)
 
