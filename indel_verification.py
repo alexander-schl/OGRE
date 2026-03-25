@@ -12,6 +12,7 @@ import pandas as pd
 from ete3 import Tree
 import math
 import re
+import pickle
 
 MATRIX = "/projects/project-aschleiter/src/master_scripts/substitution_matrix.txt"
 
@@ -910,6 +911,14 @@ def main():
         help="The range by which to extend the search space during semi-global alignment when flank thresholds are not met."
     )
 
+    parser.add_argument(
+        "--reclassify_lqtd",
+        type=str,
+        required=False,
+        help="Path to a JSON object containing a list of query_taxa_dicts with alignment scores from a previous run. Skips alignment and " \
+        "reclassifies all EVE candidates."
+    )
+
     # Parse the command-line arguments
     args = parser.parse_args()
 
@@ -928,6 +937,8 @@ def main():
     fraction = args.fraction
     tree_path = args.tree
     extension_range = int(args.extension)
+    reclassify_lqtd = args.reclassify_lqtd
+    
 
     # read tree for test
     # x, y = get_evol_distance_threshold_recuction("HLmyoMyo6", "HLmyoDau2", insertion_score_upper, insertion_score_lower,
@@ -1021,18 +1032,25 @@ def main():
     outgroup_path = os.path.join("/beegfs/projects/hillerlab/genome/gbdb-HL/", outgroup_genome,
                                  f"{outgroup_genome}.2bit")
 
-    list_of_query_taxa_dict = []
-    for line in passed_lines[1:]:
-        if line:
-            logger.info(f"Align flanks and insertion for {line}")
+    if not reclassify_lqtd:
+        list_of_query_taxa_dict = []
+        for line in passed_lines[1:]:
+            if line:
+                logger.info(f"Align flanks and insertion for {line}")
 
-            # Align EVE candidates and calucalte scores
-            query_taxa_dict = align_flanks_and_insertion(passed_lines[0], line, outgroup_genome, outgroup_path,
-                                                         reference,
-                                                         flanking_distance, reference_loci_region_dict,
-                                                         chrom_sizes_dict, extension_range)
-            if query_taxa_dict is not None and list(query_taxa_dict.keys())[0] != "":
-                list_of_query_taxa_dict.append(query_taxa_dict)
+                # Align EVE candidates and calucalte scores
+                query_taxa_dict = align_flanks_and_insertion(passed_lines[0], line, outgroup_genome, outgroup_path,
+                                                            reference,
+                                                            flanking_distance, reference_loci_region_dict,
+                                                            chrom_sizes_dict, extension_range)
+                if query_taxa_dict is not None and list(query_taxa_dict.keys())[0] != "":
+                    list_of_query_taxa_dict.append(query_taxa_dict)
+    
+        with open(f"{output_file}_lqtd.pkl", "wb") as f:
+            pickle.dump(list_of_query_taxa_dict, f)
+    else:
+        with open(f"{reclassify_lqtd}", "rb") as f:
+            list_of_query_taxa_dict = pickle.load(f)
 
     # Decide if EVE is present, ambiguous, or absent
     verfiy_indel(list_of_query_taxa_dict, evidence_header, output_file, flanking_score, insertion_score_upper,
