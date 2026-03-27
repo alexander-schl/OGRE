@@ -418,6 +418,8 @@ def align_flanks_and_insertion(header, line, outgroup_name, outgroup_path, refer
             query_seqs_middle.append(SeqRecord(Seq(""), id=f"{query_taxa[i]}", description="middle"))
             query_seqs_downstream.append(SeqRecord(Seq(""), id=f"{query_taxa[i]}", description="downstream"))
 
+    flank_step_number = 10
+    
     # compare upstream flanking region of query against outgroup
     for i in range(len(query_seqs_upstream)):
         score_upstream = align_with_parasail(outgroup_seq_upstream, query_seqs_upstream[i])
