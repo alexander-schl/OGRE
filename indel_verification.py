@@ -381,19 +381,23 @@ def align_flanks_and_insertion(header, line, outgroup_name, outgroup_path, refer
     # remove viral loci that are more than 100kb in size
     if abs(ref_end - ref_start) > 100000:
         return None
+    
+    # parameters for flank comparison
+    max_flank_step_number = 10
+    flanking_score = 0.7
 
     outgroup_upstream_coord = int(line[2])
     outgroup_downstream_coord = int(line[3])
     outgroup_chr = line[1]
 
     # check for coordinates extending beyond the chromosome
-    if outgroup_upstream_coord - flanking_distance > 0:
-        outgroup_upstream_coord_ext = outgroup_upstream_coord - flanking_distance
+    if outgroup_upstream_coord - flanking_distance * max_flank_step_number > 0:
+        outgroup_upstream_coord_ext = outgroup_upstream_coord - flanking_distance * max_flank_step_number
     else:
         outgroup_upstream_coord_ext = 0
 
-    if outgroup_downstream_coord + flanking_distance < int(chrom_sizes_dict[outgroup_name][outgroup_chr]):
-        outgroup_downstream_coord_ext = outgroup_downstream_coord + flanking_distance
+    if outgroup_downstream_coord + flanking_distance * max_flank_step_number < int(chrom_sizes_dict[outgroup_name][outgroup_chr]):
+        outgroup_downstream_coord_ext = outgroup_downstream_coord + flanking_distance * max_flank_step_number
     else:
         outgroup_downstream_coord_ext = int(chrom_sizes_dict[outgroup_name][outgroup_chr])
 
@@ -474,8 +478,7 @@ def align_flanks_and_insertion(header, line, outgroup_name, outgroup_path, refer
             query_seqs_downstream.append(SeqRecord(Seq(""), id=f"{query_taxa[i]}", description="downstream"))
 
 
-    max_flank_step_number = 10
-    flanking_score = 0.7
+    
 
     for i in range(len(query_seqs_upstream)):
         query_coords = query_taxa_dict[query_taxa[i]]["query_coords"]
@@ -508,6 +511,8 @@ def align_flanks_and_insertion(header, line, outgroup_name, outgroup_path, refer
         )
 
         large_seq = str(large_seq_record.seq)
+        outgroup_seq_upstream_seq = str(outgroup_seq_upstream.seq)
+
 
         if len(large_seq) < flank_length:
             continue
@@ -535,12 +540,25 @@ def align_flanks_and_insertion(header, line, outgroup_name, outgroup_path, refer
                 end,
             )
 
-            score_upstream = align_with_parasail(outgroup_seq_upstream, sub_seq_record)
+            out_end = len(outgroup_seq_upstream_seq) - offset
+            out_start = out_end - flank_length
+
+            out_sub_seq = outgroup_seq_upstream_seq[out_start:out_end]
+
+            if len(out_sub_seq) < flank_length:
+                break
+
+            score_upstream = align_with_parasail(out_sub_seq, sub_seq_record)
 
             #logger.error(f"{query_taxa[i]} {sub_seq_record.id}")
             #logger.error(f"{query_taxa[i]} {sub_seq_record.seq}")
+
+
+            print(f"outgroup flank id: {outgroup_seq_upstream.id}")
+            #print(f"{outgroup_name}:\t{chr_flankup}\t{start_ext + start}\t{start_ext + end}\t{outgroup_chr}:{outgroup_upstream_coord}-{outgroup_downstream_coord}\t{score_upstream*1000}\t{strand}")
+
             if query_taxa[i] == "HLmyoDau2":
-                print(f"{chr_flankup}\t{start_ext + start}\t{start_ext + end}\t{outgroup_chr}:{outgroup_upstream_coord}-{outgroup_downstream_coord}\t{score_upstream*1000}\t{strand}")
+                print(f"{query_taxa[i]}:\t{chr_flankup}\t{start_ext + start}\t{start_ext + end}\t{outgroup_chr}:{outgroup_upstream_coord}-{outgroup_downstream_coord}\t{score_upstream*1000}\t{strand}")
 
             # Track best score regardless
             if score_upstream > best_score:
