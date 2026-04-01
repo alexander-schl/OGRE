@@ -379,15 +379,26 @@ def align_flanks_and_insertion(header, line, outgroup_name, outgroup_path, refer
     outgroup_chr = line[1]
 
     # check for coordinates extending beyond the chromosome
-    if outgroup_upstream_coord - flanking_distance * max_flank_step_number > 0:
-        outgroup_upstream_coord_ext = outgroup_upstream_coord - flanking_distance * max_flank_step_number
+    # if outgroup_upstream_coord - flanking_distance * max_flank_step_number > 0:
+    #     outgroup_upstream_coord_ext = outgroup_upstream_coord - flanking_distance * max_flank_step_number
+    # else:
+    #     outgroup_upstream_coord_ext = 0
+
+    # if outgroup_downstream_coord + flanking_distance * max_flank_step_number < int(chrom_sizes_dict[outgroup_name][outgroup_chr]):
+    #     outgroup_downstream_coord_ext = outgroup_downstream_coord + flanking_distance * max_flank_step_number
+    # else:
+    #     outgroup_downstream_coord_ext = int(chrom_sizes_dict[outgroup_name][outgroup_chr])
+
+    if outgroup_upstream_coord - flanking_distance > 0:
+        outgroup_upstream_coord_ext = outgroup_upstream_coord - flanking_distance
     else:
         outgroup_upstream_coord_ext = 0
 
-    if outgroup_downstream_coord + flanking_distance * max_flank_step_number < int(chrom_sizes_dict[outgroup_name][outgroup_chr]):
-        outgroup_downstream_coord_ext = outgroup_downstream_coord + flanking_distance * max_flank_step_number
+    if outgroup_downstream_coord + flanking_distance < int(chrom_sizes_dict[outgroup_name][outgroup_chr]):
+        outgroup_downstream_coord_ext = outgroup_downstream_coord + flanking_distance
     else:
         outgroup_downstream_coord_ext = int(chrom_sizes_dict[outgroup_name][outgroup_chr])
+
 
     outgroup_seq_upstream = get_seq(outgroup_path, outgroup_chr, outgroup_upstream_coord_ext,
                                     outgroup_upstream_coord, "+",
