@@ -511,6 +511,7 @@ def align_flanks_and_insertion(header, line, outgroup_name, outgroup_path, refer
         )
 
         large_seq = str(large_seq_record.seq)
+        print("jener", outgroup_seq_upstream)
         outgroup_seq_upstream_seq = str(outgroup_seq_upstream.seq)
 
 
