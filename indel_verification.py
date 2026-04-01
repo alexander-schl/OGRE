@@ -548,6 +548,8 @@ def align_flanks_and_insertion(header, line, outgroup_name, outgroup_path, refer
             continue
 
         if len(large_seq) != len(outgroup_large_seq):
+            print(f"len(large_seq): {len(large_seq)}")
+            print(f"len(outgroup_large_seq): "{len(outgroup_large_seq)})
             raise ValueError("Query and outgroup sequences differ in length")
 
         best_score = -1
