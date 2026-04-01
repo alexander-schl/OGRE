@@ -503,9 +503,9 @@ def align_flanks_and_insertion(header, line, outgroup_name, outgroup_path, refer
         large_seq = str(large_seq_record.seq)
 
         # ---------------- OUTGROUP SETUP ---------------- #
-        outgroup_chr, coords = outgroup_seq_upstream.id.split("_")[1].split(":")
+        outgroup_chr, coords = outgroup_seq_upstream.id.split(":")
         out_start, out_end = map(int, coords.split("-"))
-        outgroup_strand = strand  # assuming same orientation logic
+        outgroup_strand = "+"  # assuming same orientation logic
 
         outgroup_genome = f"/beegfs/projects/hillerlab/genome/gbdb-HL/{outgroup_name}/{outgroup_name}.2bit"
 
