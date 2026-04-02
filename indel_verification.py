@@ -180,16 +180,25 @@ def make_subseq_record(
     start_ext,
     seq_start,
     seq_end,
+    strand,
+    end_ext=None,
     description="upstream"
 ):
     """
-    Create SeqRecord using actual genomic coordinates derived from slicing.
+    Create SeqRecord with correct genomic coordinates for both strands.
     """
 
-    #genome_name = os.path.basename(genome_path).split(".")[0]
+    if strand == "+":
+        genomic_start = start_ext + seq_start
+        genomic_end   = start_ext + seq_end
 
-    genomic_start = start_ext + seq_start
-    genomic_end   = start_ext + seq_end
+    else:
+        # For reverse-complemented sequence
+        if end_ext is None:
+            raise ValueError("end_ext required for '-' strand")
+
+        genomic_start = end_ext - seq_end
+        genomic_end   = end_ext - seq_start
 
     seq_id = f"{chr_name}:{genomic_start}-{genomic_end}"
 
@@ -226,7 +235,7 @@ def align_with_parasail(s1, s2, align_viral_region=False):
     if align_viral_region:
         result = parasail.sg_dx_trace(s1seq, s2seq, 400, 30, matrix)
     else:
-        result = parasail.sg_trace(s1seq, s2seq, 400, 30, matrix)
+        result = parasail.sg_trace(s1seq, s2seq, 200, 30, matrix)
 
     cigar_bytes = result.cigar.decode  # parasail -> bytes
     result_string = cigar_bytes.decode("utf-8")
@@ -491,8 +500,6 @@ def align_flanks_and_insertion(header, line, outgroup_name, outgroup_path, refer
             query_seqs_downstream.append(SeqRecord(Seq(""), id=f"{query_taxa[i]}", description="downstream"))
 
 
-    
-
     for i in range(len(query_seqs_upstream)):
 
         # ---------------- QUERY SETUP ---------------- #
@@ -530,7 +537,7 @@ def align_flanks_and_insertion(header, line, outgroup_name, outgroup_path, refer
         # ---------------- OUTGROUP SETUP ---------------- #
         outgroup_chr, coords = outgroup_seq_upstream.id.split("_", 1)[1].split(":")
         out_start, out_end = map(int, coords.split("-"))
-        outgroup_strand = "+"  # assuming same orientation logic
+        outgroup_strand = "+"  # outgroup strand is always +
 
         outgroup_genome = f"/beegfs/projects/hillerlab/genome/gbdb-HL/{outgroup_name}/{outgroup_name}.2bit"
 
@@ -590,6 +597,8 @@ def align_flanks_and_insertion(header, line, outgroup_name, outgroup_path, refer
                 start_ext,
                 start,
                 end,
+                strand,
+                end_ext
             )
 
             # ---- OUTGROUP WINDOW ----
@@ -608,6 +617,8 @@ def align_flanks_and_insertion(header, line, outgroup_name, outgroup_path, refer
                 out_start_ext,
                 out_start,
                 out_end,
+                outgroup_strand,
+                out_end_ext
             )
 
             # ---- ALIGN ----
@@ -616,9 +627,13 @@ def align_flanks_and_insertion(header, line, outgroup_name, outgroup_path, refer
                 sub_seq_record
             )
 
-            print(f"OUT: {out_sub_seq_record.id}")
-            print(f"QRY: {sub_seq_record.id}")
-            print(f"SCORE: {score_upstream}\n")
+            #print(f"OUT: {out_sub_seq_record.id}")
+            #print(f"QRY: {sub_seq_record.id}")
+            #print(f"SCORE: {score_upstream}\n")
+
+            #print(query_taxa[i])
+            if query_taxa[i] == "HLmyoDau2":
+                print(f"{outgroup_chr}:{outgroup_upstream_coord}-{outgroup_downstream_coord}\t{out_sub_seq_record.id}\t{sub_seq_record.id}\t{score_upstream}\t{step}\t{strand}")
 
             # ---- TRACK BEST ----
             if score_upstream > best_score:
