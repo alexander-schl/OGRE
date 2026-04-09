@@ -180,25 +180,16 @@ def make_subseq_record(
     start_ext,
     seq_start,
     seq_end,
-    strand,
-    end_ext=None,
     description="upstream"
 ):
     """
-    Create SeqRecord with correct genomic coordinates for both strands.
+    Create SeqRecord using actual genomic coordinates derived from slicing.
     """
 
-    if strand == "+":
-        genomic_start = start_ext + seq_start
-        genomic_end   = start_ext + seq_end
+    #genome_name = os.path.basename(genome_path).split(".")[0]
 
-    else:
-        # For reverse-complemented sequence
-        if end_ext is None:
-            raise ValueError("end_ext required for '-' strand")
-
-        genomic_start = end_ext - seq_end
-        genomic_end   = end_ext - seq_start
+    genomic_start = start_ext + seq_start
+    genomic_end   = start_ext + seq_end
 
     seq_id = f"{chr_name}:{genomic_start}-{genomic_end}"
 
@@ -235,7 +226,7 @@ def align_with_parasail(s1, s2, align_viral_region=False):
     if align_viral_region:
         result = parasail.sg_dx_trace(s1seq, s2seq, 400, 30, matrix)
     else:
-        result = parasail.sg_trace(s1seq, s2seq, 200, 30, matrix)
+        result = parasail.sg_trace(s1seq, s2seq, 400, 30, matrix)
 
     cigar_bytes = result.cigar.decode  # parasail -> bytes
     result_string = cigar_bytes.decode("utf-8")
@@ -351,6 +342,95 @@ def move_coords(chr, start, end, strand, extension_size, end_of_chrom):
         end_new = min(end_of_chrom, end + extension_size)
 
     return chr, start_new, end_new
+
+
+def align_extended_upstream_flanks(
+    query_taxa,
+    query_seqs_upstream_coords,
+    query_taxa_dict,
+    outgroup_upstream_coord,
+    outgroup_downstream_coord,
+    outgroup_chr,
+    outgroup_name,
+    chrom_sizes_dict,
+    flanking_distance,
+    flanking_score,
+    max_flank_step_number=10
+):
+    """
+    Extended flank approach for upstream flank confirmation.
+
+    Instead of sliding a fixed-size window in lockstep, grows the comparison window
+    from flanking_distance up to max_flank_step_number * flanking_distance in steps of
+    flanking_distance (e.g. 50, 100, 150, ..., 500 bp). Both the query and outgroup
+    windows always anchor at their respective locus boundaries and extend outward.
+    Stops as soon as score >= flanking_score. Falls back to the best score seen.
+
+    Updates query_taxa_dict in-place with 'score_upstream' and 'flankup_coords'.
+    """
+    outgroup_genome = f"/beegfs/projects/hillerlab/genome/gbdb-HL/{outgroup_name}/{outgroup_name}.2bit"
+
+    for i, query_taxon in enumerate(query_taxa):
+
+        if query_seqs_upstream_coords[i] is None or "query_coords" not in query_taxa_dict[query_taxon]:
+            query_taxa_dict[query_taxon]["score_upstream"] = 0
+            query_taxa_dict[query_taxon]["flankup_coords"] = None
+            continue
+
+        query_genome = f"/beegfs/projects/hillerlab/genome/gbdb-HL/{query_taxon}/{query_taxon}.2bit"
+        query_coords_str = query_taxa_dict[query_taxon]["query_coords"]
+        query_chr, _, _, query_strand = query_coords_str.split(",")
+
+        chr_flankup, coords_flankup = query_seqs_upstream_coords[i].split(":")
+        start_flankup, end_flankup = map(int, coords_flankup.split("-"))
+
+        # Locus boundary: where the upstream flank meets the insertion.
+        # For + strand: end_flankup == query_start (left edge of insertion).
+        # For - strand (after coord swap): start_flankup == query_end (right edge of insertion).
+        locus_boundary_query = end_flankup if query_strand == "+" else start_flankup
+
+        query_chrom_size = int(chrom_sizes_dict[query_taxon][query_chr])
+
+        best_score = -1
+        best_coords = None
+
+        for step in range(1, max_flank_step_number + 1):
+            window_size = step * int(flanking_distance)
+
+            # Query window: grows upstream from locus boundary, strand-aware
+            if query_strand == "+":
+                q_start = max(0, locus_boundary_query - window_size)
+                q_end = locus_boundary_query
+            else:
+                q_start = locus_boundary_query
+                q_end = min(query_chrom_size, locus_boundary_query + window_size)
+
+            # Outgroup window: always + strand, grows left from outgroup locus boundary
+            out_start = max(0, outgroup_upstream_coord - window_size)
+            out_end = outgroup_upstream_coord
+
+            query_sub_record = get_seq(query_genome, chr_flankup, q_start, q_end, query_strand, "upstream")
+            out_sub_record = get_seq(outgroup_genome, outgroup_chr, out_start, out_end, "+", "upstream")
+
+            score = align_with_parasail(out_sub_record, query_sub_record)
+            window_coords = f"{chr_flankup}:{q_start}-{q_end}"
+
+            logger.debug(f"[ext_upstream] {query_taxon} step={step} window={window_size}bp score={score:.3f}")
+
+            if query_taxon == "HLmyoDau2":
+                print(f"{outgroup_chr}:{outgroup_upstream_coord}-{outgroup_downstream_coord}\t{out_sub_record.id}\t{query_sub_record.id}\t{score}\t{step}\t{query_strand}")
+
+            if score > best_score:
+                best_score = score
+                best_coords = window_coords
+
+            if score >= flanking_score:
+                logger.info(f"[ext_upstream] {query_taxon}: passed at step={step} ({window_size}bp), score={score:.3f}")
+                break
+
+        query_taxa_dict[query_taxon]["score_upstream"] = best_score if best_score >= 0 else 0
+        query_taxa_dict[query_taxon]["flankup_coords"] = best_coords
+
 
 def align_flanks_and_insertion(header, line, outgroup_name, outgroup_path, reference, flanking_distance,
                                reference_loci_region_dict, chrom_sizes_dict, extension_range):
@@ -500,159 +580,101 @@ def align_flanks_and_insertion(header, line, outgroup_name, outgroup_path, refer
             query_seqs_downstream.append(SeqRecord(Seq(""), id=f"{query_taxa[i]}", description="downstream"))
 
 
-    for i in range(len(query_seqs_upstream)):
 
-        # ---------------- QUERY SETUP ---------------- #
-        query_coords = query_taxa_dict[query_taxa[i]]["query_coords"]
-        query_chr, _, _, strand = query_coords.split(",")
 
-        chr_flankup, coords_flankup = query_seqs_upstream_coords[i].split(":")
-        start_flankup, end_flankup = map(int, coords_flankup.split("-"))
+    # --- Extended flank approach (replaces lockstep sliding loop below) ---
+    align_extended_upstream_flanks(
+        query_taxa,
+        query_seqs_upstream_coords,
+        query_taxa_dict,
+        outgroup_upstream_coord,
+        outgroup_downstream_coord,
+        outgroup_chr,
+        outgroup_name,
+        chrom_sizes_dict,
+        flanking_distance,
+        flanking_score,
+        max_flank_step_number=max_flank_step_number,
+    )
 
-        flank_length = int(flanking_distance)
-        total_length = flank_length * max_flank_step_number
+    # for i in range(len(query_seqs_upstream)):
+    #
+    #     # ---------------- QUERY SETUP ---------------- #
+    #     query_coords = query_taxa_dict[query_taxa[i]]["query_coords"]
+    #     query_chr, _, _, strand = query_coords.split(",")
 
-        query_genome = f"/beegfs/projects/hillerlab/genome/gbdb-HL/{query_taxa[i]}/{query_taxa[i]}.2bit"
-
-        chr_flankup, start_ext, end_ext = move_coords(
-            chr_flankup,
-            start_flankup,
-            end_flankup,
-            strand,
-            total_length,
-            int(chrom_sizes_dict[query_taxa[i]][query_chr])
-        )
-
-        large_seq_record = get_seq(
-            query_genome,
-            chr_flankup,
-            start_ext,
-            end_ext,
-            strand,
-            "upstream"
-        )
-
-        large_seq = str(large_seq_record.seq)
-
-        # ---------------- OUTGROUP SETUP ---------------- #
-        outgroup_chr, coords = outgroup_seq_upstream.id.split("_", 1)[1].split(":")
-        out_start, out_end = map(int, coords.split("-"))
-        outgroup_strand = "+"  # outgroup strand is always +
-
-        outgroup_genome = f"/beegfs/projects/hillerlab/genome/gbdb-HL/{outgroup_name}/{outgroup_name}.2bit"
-
-        outgroup_chr, out_start_ext, out_end_ext = move_coords(
-            outgroup_chr,
-            out_start,
-            out_end,
-            outgroup_strand,
-            total_length,
-            int(chrom_sizes_dict[outgroup_name][outgroup_chr])
-        )
-
-        outgroup_large_seq_record = get_seq(
-            outgroup_genome,
-            outgroup_chr,
-            out_start_ext,
-            out_end_ext,
-            outgroup_strand,
-            "upstream"
-        )
-
-        outgroup_large_seq = str(outgroup_large_seq_record.seq)
-
-        # ---------------- SAFETY CHECK ---------------- #
-        if len(large_seq) < flank_length or len(outgroup_large_seq) < flank_length:
-            continue
-
-        if len(large_seq) != len(outgroup_large_seq):
-            print(f"len(large_seq): {len(large_seq)}")
-            print(f"len(outgroup_large_seq): {len(outgroup_large_seq)}")
-            raise ValueError("Query and outgroup sequences differ in length")
-
-        best_score = -1
-        best_coords = None
-        found = False
-
-        seq_len = len(large_seq)
-
-        # ---------------- SLIDING WINDOWS ---------------- #
-        for step in range(max_flank_step_number):
-
-            offset = step * flank_length
-
-            # ---- QUERY WINDOW ----
-            end = seq_len - offset
-            start = end - flank_length
-
-            if start < 0:
-                break
-
-            sub_seq = large_seq[start:end]
-
-            sub_seq_record = make_subseq_record(
-                sub_seq,
-                query_genome,
-                chr_flankup,
-                start_ext,
-                start,
-                end,
-                strand,
-                end_ext
-            )
-
-            # ---- OUTGROUP WINDOW ----
-            out_end = seq_len - offset
-            out_start = out_end - flank_length
-
-            if out_start < 0:
-                break
-
-            out_sub_seq = outgroup_large_seq[out_start:out_end]
-
-            out_sub_seq_record = make_subseq_record(
-                out_sub_seq,
-                outgroup_genome,
-                outgroup_chr,
-                out_start_ext,
-                out_start,
-                out_end,
-                outgroup_strand,
-                out_end_ext
-            )
-
-            # ---- ALIGN ----
-            score_upstream = align_with_parasail(
-                out_sub_seq_record,
-                sub_seq_record
-            )
-
-            #print(f"OUT: {out_sub_seq_record.id}")
-            #print(f"QRY: {sub_seq_record.id}")
-            #print(f"SCORE: {score_upstream}\n")
-
-            #print(query_taxa[i])
-            if query_taxa[i] == "HLmyoDau2":
-                print(f"{outgroup_chr}:{outgroup_upstream_coord}-{outgroup_downstream_coord}\t{out_sub_seq_record.id}\t{sub_seq_record.id}\t{score_upstream}\t{step}\t{strand}")
-
-            # ---- TRACK BEST ----
-            if score_upstream > best_score:
-                best_score = score_upstream
-                best_coords = sub_seq_record.id
-
-            # ---- SUCCESS CASE ----
-            if score_upstream >= flanking_score:
-
-                query_taxa_dict[query_taxa[i]]["score_upstream"] = score_upstream
-                query_taxa_dict[query_taxa[i]]["flankup_coords"] = sub_seq_record.id
-
-                found = True
-                break
-
-        # ---- FALLBACK ----
-        if not found and best_score >= 0:
-            query_taxa_dict[query_taxa[i]]["score_upstream"] = best_score
-            query_taxa_dict[query_taxa[i]]["flankup_coords"] = best_coords
+    #     chr_flankup, coords_flankup = query_seqs_upstream_coords[i].split(":")
+    #     start_flankup, end_flankup = map(int, coords_flankup.split("-"))
+    #
+    #     flank_length = int(flanking_distance)
+    #     total_length = flank_length * max_flank_step_number
+    #
+    #     query_genome = f"/beegfs/projects/hillerlab/genome/gbdb-HL/{query_taxa[i]}/{query_taxa[i]}.2bit"
+    #
+    #     chr_flankup, start_ext, end_ext = move_coords(
+    #         chr_flankup, start_flankup, end_flankup, strand, total_length,
+    #         int(chrom_sizes_dict[query_taxa[i]][query_chr])
+    #     )
+    #
+    #     large_seq_record = get_seq(query_genome, chr_flankup, start_ext, end_ext, strand, "upstream")
+    #     large_seq = str(large_seq_record.seq)
+    #
+    #     # ---------------- OUTGROUP SETUP ---------------- #
+    #     outgroup_chr, coords = outgroup_seq_upstream.id.split("_", 1)[1].split(":")
+    #     out_start, out_end = map(int, coords.split("-"))
+    #     outgroup_strand = "+"
+    #     outgroup_genome = f"/beegfs/projects/hillerlab/genome/gbdb-HL/{outgroup_name}/{outgroup_name}.2bit"
+    #     outgroup_chr, out_start_ext, out_end_ext = move_coords(
+    #         outgroup_chr, out_start, out_end, outgroup_strand, total_length,
+    #         int(chrom_sizes_dict[outgroup_name][outgroup_chr])
+    #     )
+    #     outgroup_large_seq_record = get_seq(
+    #         outgroup_genome, outgroup_chr, out_start_ext, out_end_ext, outgroup_strand, "upstream"
+    #     )
+    #     outgroup_large_seq = str(outgroup_large_seq_record.seq)
+    #
+    #     # ---------------- SAFETY CHECK ---------------- #
+    #     if len(large_seq) < flank_length or len(outgroup_large_seq) < flank_length:
+    #         continue
+    #     if len(large_seq) != len(outgroup_large_seq):
+    #         raise ValueError("Query and outgroup sequences differ in length")
+    #
+    #     best_score = -1
+    #     best_coords = None
+    #     found = False
+    #     seq_len = len(large_seq)
+    #
+    #     # ---------------- SLIDING WINDOWS ---------------- #
+    #     for step in range(max_flank_step_number):
+    #         offset = step * flank_length
+    #         end = seq_len - offset
+    #         start = end - flank_length
+    #         if start < 0:
+    #             break
+    #         sub_seq = large_seq[start:end]
+    #         sub_seq_record = make_subseq_record(sub_seq, query_genome, chr_flankup, start_ext, start, end)
+    #         out_end = seq_len - offset
+    #         out_start = out_end - flank_length
+    #         if out_start < 0:
+    #             break
+    #         out_sub_seq = outgroup_large_seq[out_start:out_end]
+    #         out_sub_seq_record = make_subseq_record(
+    #             out_sub_seq, outgroup_genome, outgroup_chr, out_start_ext, out_start, out_end
+    #         )
+    #         score_upstream = align_with_parasail(out_sub_seq_record, sub_seq_record)
+    #         if score_upstream > best_score:
+    #             best_score = score_upstream
+    #             best_coords = sub_seq_record.id
+    #         if score_upstream >= flanking_score:
+    #             query_taxa_dict[query_taxa[i]]["score_upstream"] = score_upstream
+    #             query_taxa_dict[query_taxa[i]]["flankup_coords"] = sub_seq_record.id
+    #             found = True
+    #             break
+    #
+    #     # ---- FALLBACK ----
+    #     if not found and best_score >= 0:
+    #         query_taxa_dict[query_taxa[i]]["score_upstream"] = best_score
+    #         query_taxa_dict[query_taxa[i]]["flankup_coords"] = best_coords
 
     # for i in range(len(query_seqs_upstream)):
     #     query_coords = query_taxa_dict[query_taxa[i]]["query_coords"]
