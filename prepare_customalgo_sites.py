@@ -166,7 +166,6 @@ def main():
         values = list(sites_dict[site].values())
         values[5] = "$".join(values[5])
         line = "\t".join(list(values))
-        line = line.strip()
         output_lines.append(line)
 
     with open(output_path, "w") as file:
