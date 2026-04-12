@@ -615,7 +615,12 @@ def align_chain_flanks(
                     out_parts.append(str(out_piece.seq))
                     q_parts.append(str(q_piece.seq))
 
-            if not out_parts:
+            total_ungapped = sum(len(p) for p in out_parts)
+            if not out_parts or total_ungapped < 50:
+                logger.debug(
+                    f"[chain_flank] {query_taxon} {flank}: "
+                    f"only {total_ungapped} ungapped bases, below minimum threshold"
+                )
                 query_taxa_dict[query_taxon][score_key] = 0
                 query_taxa_dict[query_taxon][coords_key] = None
                 continue
