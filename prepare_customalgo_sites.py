@@ -150,10 +150,10 @@ def main():
                 sites_dict[site]["end"] = end
                 # check if region aligns in query
                 if line[6] != "None" and line[7] != "None":
-                    sites_dict[site][f"{bat}"] = f"{line[4]},{line[6]},{line[7]},{line[5]}"
+                    sites_dict[site][f"{bat}"] = f"{line[4]},{line[6]},{line[7]},{line[5]},{line[1]}"
                 # otherwise take closest aligning flanks
                 else:
-                    sites_dict[site][f"{bat}"] = f"{line[4]},{line[8]},{line[9]},{line[5]}"
+                    sites_dict[site][f"{bat}"] = f"{line[4]},{line[8]},{line[9]},{line[5]},{line[1]}"
 
     output_lines = []
 
