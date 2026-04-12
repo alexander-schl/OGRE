@@ -462,11 +462,49 @@ def _load_chain_file(chain_file_path):
     return chain_map
 
 
+def _load_chain_file_selective(chain_file_path, needed_ids):
+    """
+    Parse a (possibly gzipped) chain file, loading only chains whose IDs are in needed_ids.
+    Stops reading as soon as all needed chains have been found.
+    """
+    needed_ids = set(int(i) for i in needed_ids)
+    chain_map = {}
+    opener = gzip.open if chain_file_path.endswith((".gz", ".gzip")) else open
+    with opener(chain_file_path, "rt") as fh:
+        current_header = None
+        current_id = None
+        current_blocks = []
+        collecting = False
+        for raw in fh:
+            line = raw.strip()
+            if not line:
+                continue
+            if line.startswith("chain"):
+                if collecting and current_header is not None:
+                    chain_map[current_id] = (current_header, current_blocks)
+                    if len(chain_map) == len(needed_ids):
+                        return chain_map
+                current_id = int(line.split()[-1])
+                collecting = current_id in needed_ids
+                if collecting:
+                    current_header = line
+                    current_blocks = []
+            elif collecting:
+                parts = list(map(int, line.split()))
+                current_blocks.append(parts)
+        if collecting and current_header is not None:
+            chain_map[current_id] = (current_header, current_blocks)
+    return chain_map
+
+
 def get_chain_by_id(chain_file_path, chain_id):
-    """Return (header, blocks) for the given chain ID, loading the file once and caching it."""
+    """Return (header, blocks) for the given chain ID. Expects the file to be pre-loaded
+    into _chain_cache via _preload_needed_chains; falls back to loading the full file if not."""
     chain_id = int(chain_id)
     if chain_file_path not in _chain_cache:
-        logger.info(f"Loading chain file {chain_file_path}")
+        logger.warning(
+            f"Chain file {chain_file_path} was not pre-loaded; loading fully now (slow path)"
+        )
         _chain_cache[chain_file_path] = _load_chain_file(chain_file_path)
     return _chain_cache[chain_file_path].get(chain_id, (None, None))
 
@@ -533,6 +571,29 @@ def extract_ungapped_flank_segments(chain_header, chain_blocks, flank_t_start, f
     return segments, q_strand, q_chr
 
 
+def _get_proximal_segments_up_to(segments, flank, target_bases):
+    """
+    Return the subset of segments closest to the insertion site that together
+    accumulate at least target_bases ungapped bases, in original ascending
+    target-coordinate order.
+
+    For upstream flanks the insertion-proximal end is the last segment (highest
+    target coord), so we walk backwards and then reverse the result.
+    For downstream flanks the insertion-proximal end is the first segment.
+    """
+    source = reversed(segments) if flank == "upstream" else iter(segments)
+    selected = []
+    total = 0
+    for seg in source:
+        selected.append(seg)
+        total += seg[1] - seg[0]  # t_end - t_start (ungapped bases in this segment)
+        if total >= target_bases:
+            break
+    if flank == "upstream":
+        selected.reverse()
+    return selected
+
+
 def align_chain_flanks(
     query_taxa,
     query_taxa_dict,
@@ -545,18 +606,24 @@ def align_chain_flanks(
     max_flank_step_number=10,
 ):
     """
-    Use the chain originally used to identify each locus to extract only ungapped
-    alignment blocks within the flank region, then align the concatenated ungapped
-    portions instead of the raw (indel-affected) flank sequences.
+    For each ingroup taxon, use the chain that originally identified the locus to
+    extract only ungapped alignment blocks within the flank region.
 
-    Sets 'score_upstream', 'flankup_coords', 'score_downstream', 'flankdown_coords'
-    in query_taxa_dict in-place for every taxon in query_taxa.
+    Alignment is iterative: starting from the insertion-proximal end, aligned bases
+    are grown by flanking_distance per step (50 bp, 100 bp, … up to
+    max_flank_step_number * flanking_distance). Alignment stops as soon as the score
+    meets flanking_score. The best score seen across all steps is kept.
 
-    The search window is max_flank_step_number * flanking_distance on each side of
-    the locus boundary (matching the previous maximum extension distance).
+    After all taxa are processed, sets 'flank_failed' = True for any taxon where
+    either flank could not reach flanking_score after all steps. Those taxa are
+    later classified as '?' without running the semi-global alignment.
+
+    Sets 'score_upstream', 'flankup_coords', 'score_downstream', 'flankdown_coords',
+    and 'flank_failed' in query_taxa_dict in-place.
     """
     outgroup_genome = f"/beegfs/projects/hillerlab/genome/gbdb-HL/{outgroup_name}/{outgroup_name}.2bit"
     flank_window = max_flank_step_number * int(flanking_distance)
+    min_ungapped = int(flanking_distance)  # require at least one step's worth of bases
 
     up_t_start = max(0, outgroup_upstream_coord - flank_window)
     up_t_end = outgroup_upstream_coord
@@ -619,50 +686,79 @@ def align_chain_flanks(
                 query_taxa_dict[query_taxon][coords_key] = None
                 continue
 
-            # Concatenate outgroup and ingroup portions of ungapped blocks
-            out_parts = []
-            q_parts = []
-            for seg_t_start, seg_t_end, seg_q_start, seg_q_end in segments:
-                out_piece = get_seq(outgroup_genome, outgroup_chr, seg_t_start, seg_t_end, "+", flank)
-                q_piece = get_seq(query_genome, q_chr, seg_q_start, seg_q_end, q_strand, flank)
-                if str(out_piece.seq) and str(q_piece.seq):
-                    out_parts.append(str(out_piece.seq))
-                    q_parts.append(str(q_piece.seq))
+            # Batch-fetch the full window for each side once; steps slice in memory.
+            # Ingroup is always fetched as + strand; RC is applied per piece if needed.
+            out_window = str(get_seq(outgroup_genome, outgroup_chr, t_start, t_end, "+", flank).seq)
+            q_span_start = min(s[2] for s in segments)
+            q_span_end = max(s[3] for s in segments)
+            q_window = str(get_seq(query_genome, q_chr, q_span_start, q_span_end, "+", flank).seq)
 
-            total_ungapped = sum(len(p) for p in out_parts)
-            if not out_parts or total_ungapped < 50:
-                logger.debug(
-                    f"[chain_flank] {query_taxon} {flank}: "
-                    f"only {total_ungapped} ungapped bases, below minimum threshold"
+            best_score = 0
+            best_coords_str = None
+
+            for step in range(1, max_flank_step_number + 1):
+                target_bases = step * int(flanking_distance)
+                step_segs = _get_proximal_segments_up_to(segments, flank, target_bases)
+
+                out_parts = []
+                q_parts = []
+                for seg_t_start, seg_t_end, seg_q_start, seg_q_end in step_segs:
+                    out_piece = out_window[seg_t_start - t_start : seg_t_end - t_start]
+                    q_piece = q_window[seg_q_start - q_span_start : seg_q_end - q_span_start]
+                    if q_strand == "-":
+                        q_piece = str(Seq(q_piece).reverse_complement())
+                    if out_piece and q_piece:
+                        out_parts.append(out_piece)
+                        q_parts.append(q_piece)
+
+                total_ungapped = sum(len(p) for p in out_parts)
+                if total_ungapped < min_ungapped:
+                    logger.debug(
+                        f"[chain_flank] {query_taxon} {flank} step={step}: "
+                        f"only {total_ungapped} ungapped bases, skipping"
+                    )
+                    continue
+
+                out_concat = SeqRecord(
+                    Seq("".join(out_parts)),
+                    id=f"{outgroup_name}_concat_{flank}",
+                    description=flank,
                 )
-                query_taxa_dict[query_taxon][score_key] = 0
-                query_taxa_dict[query_taxon][coords_key] = None
-                continue
+                q_concat = SeqRecord(
+                    Seq("".join(q_parts)),
+                    id=f"{query_taxon}_concat_{flank}",
+                    description=flank,
+                )
+                score = align_with_parasail(out_concat, q_concat)
 
-            out_concat = SeqRecord(
-                Seq("".join(out_parts)),
-                id=f"{outgroup_name}_concat_{flank}",
-                description=flank,
-            )
-            q_concat = SeqRecord(
-                Seq("".join(q_parts)),
-                id=f"{query_taxon}_concat_{flank}",
-                description=flank,
-            )
+                q_start_step = min(s[2] for s in step_segs)
+                q_end_step = max(s[3] for s in step_segs)
+                step_coords_str = f"{q_chr}:{q_start_step}-{q_end_step}"
 
-            score = align_with_parasail(out_concat, q_concat)
+                logger.debug(
+                    f"[chain_flank] {query_taxon} {flank} step={step} "
+                    f"({total_ungapped}bp ungapped): score={score:.3f}"
+                )
 
-            q_start_span = min(s[2] for s in segments)
-            q_end_span = max(s[3] for s in segments)
-            coords_str = f"{q_chr}:{q_start_span}-{q_end_span}"
+                if score > best_score:
+                    best_score = score
+                    best_coords_str = step_coords_str
 
-            query_taxa_dict[query_taxon][score_key] = score
-            query_taxa_dict[query_taxon][coords_key] = coords_str
+                if score >= flanking_score:
+                    break
 
-            logger.debug(
-                f"[chain_flank] {query_taxon} {flank}: "
-                f"{len(segments)} blocks, score={score:.3f}"
-            )
+            query_taxa_dict[query_taxon][score_key] = best_score
+            query_taxa_dict[query_taxon][coords_key] = best_coords_str
+
+    # Set flank_failed flag for every taxon based on final scores.
+    # Taxa that hit an early-exit continue above will have score 0 (< flanking_score),
+    # so they are correctly flagged here without needing per-branch flag setting.
+    for query_taxon in query_taxa:
+        s_up = query_taxa_dict[query_taxon].get("score_upstream") or 0
+        s_down = query_taxa_dict[query_taxon].get("score_downstream") or 0
+        query_taxa_dict[query_taxon]["flank_failed"] = (
+            s_up < flanking_score or s_down < flanking_score
+        )
 
 
 def align_flanks_and_insertion(header, line, outgroup_name, outgroup_path, reference, flanking_distance,
@@ -1022,6 +1118,10 @@ def align_flanks_and_insertion(header, line, outgroup_name, outgroup_path, refer
     # extend middle seq if flanks don't meet threshold
     #extension_range = 100000
     for i in range(len(query_taxa)):
+        if query_taxa_dict[query_taxa[i]].get("flank_failed", False):
+            query_taxa_dict[query_taxa[i]]["query_seq_middle_extended"] = None
+            query_taxa_dict[query_taxa[i]]["query_seq_middle_coords_extended"] = None
+            continue
         if "query_coords" in query_taxa_dict[query_taxa[i]]:
             query_coords = query_taxa_dict[query_taxa[i]]["query_coords"]
             query_chr, query_start, query_end, query_strand = query_coords.split(",")
@@ -1070,6 +1170,11 @@ def align_flanks_and_insertion(header, line, outgroup_name, outgroup_path, refer
     ref_query_middle_coords = str(query_taxa_dict[reference]["query_seq_middle"].id).split("_",1)[1]
     query_taxa_dict[reference]["viral_alignment_coords"] =  ref_query_middle_coords
     for i in range(len(query_seqs_middle)):
+        if query_taxa_dict[query_taxa[i]].get("flank_failed", False):
+            query_taxa_dict[query_taxa[i]]["score_middle"] = None
+            query_taxa_dict[query_taxa[i]]["viral_alignment_coords"] = None
+            query_taxa_dict[query_taxa[i]]["middle_coords"] = query_seqs_middle_coords[i]
+            continue
         if query_taxa_dict[query_taxa[i]]["query_seq_middle_extended"]:
             if len(query_seqs_middle[i]) <= (extension_range * 2 + 100000):
                 # score_middle = align_with_prank(ref_query_middle, query_seqs_middle[i])
@@ -1240,10 +1345,29 @@ def verfiy_indel(list_of_query_taxa_dict, evidence_header, output, flanking_scor
                 try:
                     score_up = float(query_taxa_dict[key]["score_upstream"])
                     score_down = float(query_taxa_dict[key]["score_downstream"])
-                    score_middle = float(query_taxa_dict[key]["score_middle"])
+                    score_middle_raw = query_taxa_dict[key]["score_middle"]
                 except KeyError:  # in case of empty key -> no chain was covering that position
                     line += f"{key}_{"?"}\t{"~"}\t{"~"}\t{key}_{None}\t{"~"}\t{key}_{None}\t{"~"}\t{key}_{None}\t{key}_{None}\t{key}_{None}\t"
                     continue
+
+                # Flank(s) failed after all steps: force ambiguous, skip semi-global
+                if score_middle_raw is None:
+                    final_score = round((score_up + score_down) / 2, 2)
+                    line += (
+                        f"{key}_?\t"
+                        f"{safe_format(final_score)}\t"
+                        f"{safe_format(score_up)}\t"
+                        f"{key}_{query_taxa_dict[key]['flankup_coords']}\t"
+                        f"{safe_format(score_down)}\t"
+                        f"{key}_{query_taxa_dict[key]['flankdown_coords']}\t"
+                        f"~\t"
+                        f"{key}_{query_taxa_dict[key]['middle_coords']}\t"
+                        f"{key}_{None}\t"
+                        f"{key}_{None}\t"
+                    )
+                    continue
+
+                score_middle = float(score_middle_raw)
 
                 # get custom sequence similarity thresholds
                 if tree:
@@ -1402,6 +1526,32 @@ def check_overlap(locus, blacklist, fraction, flanking_distance=0):
     # cond = (overlap_len / locus_len >= fraction) & (overlap_len / bl_lengths >= blacklist_cover_fraction)
     logger.warning(f"cond:{cond}")
     return cond.any()
+
+
+def _preload_needed_chains(passed_lines, outgroup_name):
+    """
+    Scan all input lines once, collect every chain ID needed per outgroup→ingroup chain file,
+    then load only those chains into _chain_cache with a single selective pass per file.
+    This avoids loading entire chain files (millions of chains) into memory.
+    """
+    header_taxa = passed_lines[0].split("\t")[6:]
+    needed: dict[str, set] = {}
+    for line in passed_lines[1:]:
+        if not line:
+            continue
+        fields = line.split("\t")
+        for i, taxon in enumerate(header_taxa):
+            coord_parts = fields[6 + i].split(",")
+            if len(coord_parts) > 4 and coord_parts[4] not in ("", "None"):
+                chain_file = (
+                    f"/projects/hillerlab/genome/gbdb-HL/{outgroup_name}/lastz/"
+                    f"vs_{taxon}/axtChain/{outgroup_name}.{taxon}.allfilled.chain.gz"
+                )
+                needed.setdefault(chain_file, set()).add(int(coord_parts[4]))
+
+    for chain_file, chain_ids in needed.items():
+        logger.info(f"Pre-loading {len(chain_ids)} chains from {chain_file}")
+        _chain_cache[chain_file] = _load_chain_file_selective(chain_file, chain_ids)
 
 
 def main():
@@ -1637,6 +1787,7 @@ def main():
                                  f"{outgroup_genome}.2bit")
 
     if not reclassify_lqtd:
+        _preload_needed_chains(passed_lines, outgroup_genome)
         list_of_query_taxa_dict = []
         for line in passed_lines[1:]:
             if line:
