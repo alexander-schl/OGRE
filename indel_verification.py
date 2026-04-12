@@ -1527,6 +1527,8 @@ def _preload_needed_chains(passed_lines, outgroup_name):
             continue
         fields = line.split("\t")
         for i, taxon in enumerate(header_taxa):
+            if 6 + i >= len(fields):
+                continue
             coord_parts = fields[6 + i].split(",")
             if len(coord_parts) > 4 and coord_parts[4] not in ("", "None"):
                 chain_file = (
