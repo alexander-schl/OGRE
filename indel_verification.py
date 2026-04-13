@@ -1224,10 +1224,10 @@ def align_flanks_and_insertion(header, line, outgroup_name, outgroup_path, refer
     return query_taxa_dict
 
 
-# safely get only 2 decimals
+# safely get only 3 decimals
 def safe_format(val):
     try:
-        return f"{float(val):.2f}"
+        return f"{float(val):.3f}"
     except (ValueError, TypeError):
         return str(val)
 
