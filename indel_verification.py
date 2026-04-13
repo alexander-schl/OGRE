@@ -1225,9 +1225,9 @@ def align_flanks_and_insertion(header, line, outgroup_name, outgroup_path, refer
     query_taxa_dict[outgroupname]["score_downstream"] = 1.0
     query_taxa_dict[outgroupname]["score_middle"] = outgroup_middle_score
     query_taxa_dict[outgroupname][
-        "flankup_coords"] = f"{outgroup_chr}:{outgroup_upstream_coord - flanking_distance}-{outgroup_upstream_coord}"
+        "flankup_coords"] = f"{outgroup_chr}:{outgroup_upstream_coord - flanking_distance * max_flank_step_number}-{outgroup_upstream_coord}"
     query_taxa_dict[outgroupname][
-        "flankdown_coords"] = f"{outgroup_chr}:{outgroup_downstream_coord}-{outgroup_downstream_coord + flanking_distance}"
+        "flankdown_coords"] = f"{outgroup_chr}:{outgroup_downstream_coord}-{outgroup_downstream_coord + flanking_distance * max_flank_step_number}"
     query_taxa_dict[outgroupname][
         "middle_coords"] = outgroup_middle_coords
     query_taxa_dict[outgroupname]["query_seq_middle_coords_extended"] = None
