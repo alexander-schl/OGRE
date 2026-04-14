@@ -557,16 +557,26 @@ def extract_ungapped_flank_segments(chain_header, chain_blocks, flank_t_start, f
     return segments, q_strand, q_chr
 
 
-def _get_proximal_segments_up_to(segments, flank, target_bases):
+def _get_proximal_segments_up_to(segments, flank, target_bases, anchor=None):
     """
-    Return the subset of segments closest to the insertion site that together
-    accumulate at least target_bases ungapped bases, in original ascending
-    target-coordinate order.
+    Return the subset of segments within target_bases outgroup genomic distance
+    from the insertion anchor, in ascending target-coordinate order.
 
-    For upstream flanks the insertion-proximal end is the last segment (highest
-    target coord), so we walk backwards and then reverse the result.
-    For downstream flanks the insertion-proximal end is the first segment.
+    When anchor is given, filtering is by outgroup genomic position (target coords).
+    This ensures the outgroup window grows by flanking_distance each step even when
+    ingroup deletions leave fewer ungapped aligned blocks per unit of outgroup sequence.
+
+    Without anchor (legacy fallback): accumulates segments by ungapped base count.
     """
+    if anchor is not None:
+        if flank == "upstream":
+            # Include segments whose right end falls within [anchor - target_bases, anchor]
+            return [seg for seg in segments if seg[1] > anchor - target_bases]
+        else:
+            # Include segments whose left start falls within [anchor, anchor + target_bases]
+            return [seg for seg in segments if seg[0] < anchor + target_bases]
+
+    # Legacy: accumulate by ungapped base count (insertion-proximal first)
     source = reversed(segments) if flank == "upstream" else iter(segments)
     selected = []
     total = 0
@@ -656,9 +666,9 @@ def align_chain_flanks(
                 f"Chain {chain_id} target chrom {t_chr} != expected {outgroup_chr} for {query_taxon}"
             )
 
-        for flank, t_start, t_end, score_key, coords_key in [
-            ("upstream", up_t_start, up_t_end, "score_upstream", "flankup_coords"),
-            ("downstream", down_t_start, down_t_end, "score_downstream", "flankdown_coords"),
+        for flank, t_start, t_end, score_key, coords_key, anchor in [
+            ("upstream", up_t_start, up_t_end, "score_upstream", "flankup_coords", outgroup_upstream_coord),
+            ("downstream", down_t_start, down_t_end, "score_downstream", "flankdown_coords", outgroup_downstream_coord),
         ]:
             segments, q_strand, q_chr = extract_ungapped_flank_segments(
                 chain_header, chain_blocks, t_start, t_end
@@ -684,13 +694,42 @@ def align_chain_flanks(
 
             for step in range(1, max_flank_step_number + 1):
                 target_bases = step * int(flanking_distance)
-                step_segs = _get_proximal_segments_up_to(segments, flank, target_bases)
+                step_segs = _get_proximal_segments_up_to(segments, flank, target_bases, anchor=anchor)
+
+                if not step_segs:
+                    logger.debug(
+                        f"[chain_flank] {query_taxon} {flank} step={step}: "
+                        f"no segments within {target_bases}bp of insertion anchor"
+                    )
+                    continue
 
                 out_parts = []
                 q_parts = []
+                clipped_q_all = []  # collect clipped ingroup coords for ingroup_window
                 for seg_t_start, seg_t_end, seg_q_start, seg_q_end in step_segs:
-                    out_piece = out_window[seg_t_start - t_start : seg_t_end - t_start]
-                    q_piece = q_window[seg_q_start - q_span_start : seg_q_end - q_span_start]
+                    # Clip segment to the outgroup window for this step so that
+                    # segments straddling the boundary don't contribute bases beyond it.
+                    if flank == "upstream":
+                        clipped_t_start = max(seg_t_start, anchor - target_bases)
+                        clipped_t_end = seg_t_end
+                    else:
+                        clipped_t_start = seg_t_start
+                        clipped_t_end = min(seg_t_end, anchor + target_bases)
+
+                    # Propagate clipping to ingroup coords (1:1 in an ungapped block).
+                    leading_clip = clipped_t_start - seg_t_start
+                    trailing_clip = seg_t_end - clipped_t_end
+                    if q_strand == "+":
+                        clipped_q_start = seg_q_start + leading_clip
+                        clipped_q_end = seg_q_end - trailing_clip
+                    else:
+                        clipped_q_start = seg_q_start + trailing_clip
+                        clipped_q_end = seg_q_end - leading_clip
+
+                    clipped_q_all.extend([clipped_q_start, clipped_q_end])
+
+                    out_piece = out_window[clipped_t_start - t_start : clipped_t_end - t_start]
+                    q_piece = q_window[clipped_q_start - q_span_start : clipped_q_end - q_span_start]
                     if q_strand == "-":
                         q_piece = str(Seq(q_piece).reverse_complement())
                     if out_piece and q_piece:
@@ -721,9 +760,30 @@ def align_chain_flanks(
                 q_end_step = max(s[3] for s in step_segs)
                 step_coords_str = f"{q_chr}:{q_start_step}-{q_end_step}"
 
+                out_t_start_step = min(s[0] for s in step_segs)
+                out_t_end_step = max(s[1] for s in step_segs)
+                # Clamp to the step's outgroup window boundary (mirrors the clip above)
+                if flank == "upstream":
+                    out_t_start_step = max(out_t_start_step, anchor - target_bases)
+                else:
+                    out_t_end_step = min(out_t_end_step, anchor + target_bases)
+                out_segs_str = f"{outgroup_chr}:{out_t_start_step}-{out_t_end_step}"
+
+                # Intended outgroup genomic window for this step (anchor ± target_bases)
+                if flank == "upstream":
+                    out_window_str = f"{outgroup_chr}:{max(0, anchor - target_bases)}-{anchor}"
+                else:
+                    out_window_str = f"{outgroup_chr}:{anchor}-{anchor + target_bases}"
+
+                # Ingroup window: full genomic span of the clipped segments, including
+                # any gaps/deletions between them — mirrors what you'd see in a genome browser.
+                ingroup_window_str = f"{q_chr}:{min(clipped_q_all)}-{max(clipped_q_all)}"
+
                 logger.debug(
                     f"[chain_flank] {query_taxon} {flank} step={step} "
-                    f"({total_ungapped}bp ungapped): score={score:.3f}"
+                    f"({total_ungapped}bp ungapped): score={score:.3f} | "
+                    f"outgroup_window={out_window_str} outgroup_segs={out_segs_str} "
+                    f"ingroup_window={ingroup_window_str} ingroup_segs={step_coords_str}"
                 )
 
                 if score > best_score:
@@ -1738,8 +1798,10 @@ def main():
                                                         blacklisted_coordinates_ingroup, fraction)
                     if blacklisted_ingroup:  # remove only if outgroup locus and ingroup locus is blacklisted
                         removed_loci.append((outgroup_locus, reference_loci_region_dict[reference_insertion_coords_formatted]))
-                    logger.info(
-                        f"Outgroup locus {outgroup_locus} and referemce locus {reference_insertion_coords} are blacklisted. Skipping indel verification...")
+                        logger.info(
+                            f"Outgroup locus {outgroup_locus} and reference locus {reference_insertion_coords} are blacklisted. Skipping indel verification...")
+                    else:
+                        passed_lines.append(line)
                 else:
                     passed_lines.append(line)
 
