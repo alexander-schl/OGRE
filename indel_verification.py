@@ -1453,27 +1453,27 @@ def verfiy_indel(list_of_query_taxa_dict, evidence_header, output, flanking_scor
                 # if both flanks pass threshold, but the insertion doesn't pass the lower threshold -> -
                 # if flanks don't pass, extend search space
                 if score_up >= flanking_score and score_down >= flanking_score and score_middle >= insertion_score_upper:
-                    final_score = round(sum([score_up, score_down, score_middle]) / 3, 2)
+                    final_score = round(sum([score_up, score_down, score_middle]) / 3, 3)
                     result = "+"
                 elif score_up >= flanking_score and score_down >= flanking_score and insertion_score_lower <= score_middle < insertion_score_upper:
-                    final_score = round(sum([score_up, score_down, score_middle]) / 3, 2)
+                    final_score = round(sum([score_up, score_down, score_middle]) / 3, 3)
                     result = "?"
                 elif score_up >= flanking_score and score_down >= flanking_score and score_middle < insertion_score_lower:
                     score_absent = 1 - score_middle
-                    final_score = round(sum([score_up, score_down, score_absent]) / 3, 2)
+                    final_score = round(sum([score_up, score_down, score_absent]) / 3, 3)
                     result = "-"
                 elif (
                         score_up < flanking_score or score_down < flanking_score) and score_middle >= insertion_score_upper:
-                    final_score = round(sum([score_up, score_down, score_middle]) / 3, 2)
+                    final_score = round(sum([score_up, score_down, score_middle]) / 3, 3)
                     result = "+"
                 elif (
                         score_up < flanking_score or score_down < flanking_score) and insertion_score_lower <= score_middle < insertion_score_upper:
-                    final_score = round(sum([score_up, score_down, score_middle]) / 3, 2)
+                    final_score = round(sum([score_up, score_down, score_middle]) / 3, 3)
                     result = "?"
                 elif (
                         score_up < flanking_score or score_down < flanking_score) and score_middle < insertion_score_lower:
                     score_absent = 1 - score_middle
-                    final_score = round(sum([score_up, score_down, score_absent]) / 3, 2)
+                    final_score = round(sum([score_up, score_down, score_absent]) / 3, 3)
                     result = "-"
                 else:
                     logger.info(
