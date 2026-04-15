@@ -244,15 +244,26 @@ def align_with_parasail(s1, s2, align_viral_region=False):
     aln_start = None
     aln_end = None
     if align_viral_region:
+        # Find positions in the alignment string where s1 (EVE) is non-gap.
+        aln_start_raw = None
+        aln_end_raw = None
         for i, c in enumerate(aln_s1):
             if c != "-":
-                aln_start = i
+                aln_start_raw = i
                 break
-
         for i in range(len(aln_s1) - 1, -1, -1):
             if aln_s1[i] != "-":
-                aln_end = i
+                aln_end_raw = i
                 break
+
+        # Convert alignment-string positions to actual s2 (ingroup) sequence offsets
+        # by counting non-gap characters in aln_s2 up to those positions.
+        # Using raw alignment indices directly overcounts when aln_s2 has gaps
+        # (insertions in EVE relative to ingroup, or when s2 is shorter than s1).
+        if aln_start_raw is not None:
+            aln_start = sum(1 for c in aln_s2[:aln_start_raw] if c != "-")
+        if aln_end_raw is not None:
+            aln_end = sum(1 for c in aln_s2[:aln_end_raw + 1] if c != "-")
 
     # count all matches in CIGAR string
     matches = 0
@@ -280,15 +291,18 @@ def align_with_parasail(s1, s2, align_viral_region=False):
 
 def get_viral_coords(coords_middle, aln_start, aln_end, query_strand):
     """
-    Calculate coordinates of potential viral integration based on semi-global alignment.
+    Calculate genomic coordinates of the EVE in the ingroup based on
+    where the semi-global alignment placed it within the search window.
 
     Args:
-        coords_middle: Coordinate of middle sequence
-        aln_start: Alignment offset start coordinate
-        aln_end: Alingment offset end coordinate
+        coords_middle: Genomic coordinates of the ingroup search window ("chr:start-end")
+        aln_start: Number of ingroup sequence bases before the EVE alignment starts
+                   (non-gap chars in aln_s2 before the first non-gap char in aln_s1)
+        aln_end:   Number of ingroup sequence bases up to and including the last
+                   aligned EVE base (non-gap chars in aln_s2[:last_s1_pos+1])
+        query_strand: Strand of the ingroup locus ('+' or '-')
 
-    Returns:
-
+    Returns: genomic coordinate string "chr:start-end"
     """
     chrom, coords = coords_middle.split(":")
     start, end = coords.split("-")
