@@ -86,6 +86,35 @@
                 "--verbose"
 
             ]
+        },{
+            "name": "Test stitching flank HLmyoDau2",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "/projects/project-aschleiter/src/ogre/indel_verification.py",
+            "console": "integratedTerminal",
+            "cwd": "/projects/project-aschleiter/viruses/analysis/eve_mini_alignment/ogre/stitching_flank",
+            "args": [
+                "-i",
+                "test_site_HLmyoDau2.tsv",
+                "--outgroup",
+                "HLrhiFer5",
+                "-f",
+                "50",
+                "-r",
+                "HLmyoMyo6",
+                "--blacklist",
+                "blacklists/HLcorMex1_blacklist.tsv",
+                "-m",
+                "/projects/project-aschleiter/viruses/analysis/mapping_vesper/HLmyoMyo6/HLmyoMyo6_eve_candidates.tsv",
+                "--output",
+                "test_site_HLmyoDau2.tsv.out",
+                "--tree",
+                "/projects/project-aschleiter/viruses/bats/tree/tree21fam_vesper_time_scaled.tree",
+                "--extension",
+                "10000",
+                "--verbose"
+
+            ]
         },
         {
             "name": "Investigating alignments",

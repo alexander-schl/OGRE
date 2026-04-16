@@ -717,9 +717,14 @@ def align_chain_flanks(
                 step_segs = _get_proximal_segments_up_to(segments, flank, target_bases, anchor=anchor)
 
                 if not step_segs:
+                    if flank == "upstream":
+                        _dbg_out_window = f"{outgroup_chr}:{max(0, anchor - target_bases)}-{anchor}"
+                    else:
+                        _dbg_out_window = f"{outgroup_chr}:{anchor}-{anchor + target_bases}"
                     logger.debug(
                         f"[chain_flank] {query_taxon} {flank} step={step}: "
-                        f"no segments within {target_bases}bp of insertion anchor"
+                        f"no segments within {target_bases}bp of insertion anchor | "
+                        f"outgroup_window={_dbg_out_window}"
                     )
                     continue
 
@@ -758,9 +763,14 @@ def align_chain_flanks(
 
                 total_ungapped = sum(len(p) for p in out_parts)
                 if total_ungapped < min_ungapped:
+                    if flank == "upstream":
+                        _dbg_out_window = f"{outgroup_chr}:{max(0, anchor - target_bases)}-{anchor}"
+                    else:
+                        _dbg_out_window = f"{outgroup_chr}:{anchor}-{anchor + target_bases}"
                     logger.debug(
                         f"[chain_flank] {query_taxon} {flank} step={step}: "
-                        f"only {total_ungapped} ungapped bases, skipping"
+                        f"only {total_ungapped} ungapped bases, skipping | "
+                        f"outgroup_window={_dbg_out_window}"
                     )
                     continue
 
