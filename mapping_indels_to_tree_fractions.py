@@ -197,6 +197,17 @@ def map_insertions(tree, taxa_insertions, insertions_loci, mode="strict"):
 
             current_taxa = set(positive_taxa)
             current_mrca = tree.get_common_ancestor(current_taxa)
+
+            # Resolve the root-MRCA case before computing leaves_under_mrca.
+            # ETE3 returns the root when get_common_ancestor is called with a
+            # single taxon; if we computed leaves_under_mrca from the root first,
+            # ignored_absent_taxa would incorrectly contain ALL absent taxa.
+            if current_mrca == root:
+                if len(positive_taxa) == 1:
+                    current_mrca = tree & positive_taxa[0]
+                else:
+                    continue
+
             leaves_under_mrca = {leaf.name for leaf in current_mrca.iter_leaves()}
             ignored_absent_taxa = set()
 
@@ -215,41 +226,77 @@ def map_insertions(tree, taxa_insertions, insertions_loci, mode="strict"):
                 ignored_absent_taxa = leaves_under_mrca & set(absent_taxa)
                 current_taxa = leaves_under_mrca
 
-            if current_mrca == root:
-                if len(positive_taxa) == 1:
-                    current_mrca = tree & positive_taxa[0]
-                else:
-                    continue
-
             mrcas = [current_mrca]
             included_taxa = [set(current_taxa)]
+
+            logger.debug(
+                f"[loose] {insertions_loci[i]} | initial_mrca={current_mrca.name} "
+                f"positive={sorted(positive_taxa)} "
+                f"ambiguous={sorted(ambiguous_taxa)} "
+                f"absent={sorted(absent_taxa)} "
+                f"ignored_absent={sorted(ignored_absent_taxa)}"
+            )
 
             expanded = True
             while expanded:
                 expanded = False
                 parent = current_mrca.up
                 if parent is None or parent == root:
+                    logger.debug(
+                        f"[loose] {insertions_loci[i]} | stopping: parent is None or root "
+                        f"(current_mrca={current_mrca.name})"
+                    )
                     break
 
                 leaves_under_parent = {leaf.name for leaf in parent.iter_leaves()}
-                gained_amb = leaves_under_parent & set(ambiguous_taxa)
+                current_leaves = {leaf.name for leaf in current_mrca.iter_leaves()}
+                gained_leaves = leaves_under_parent - current_leaves
+                gained_amb = gained_leaves & set(ambiguous_taxa)
+                absent_minus_ignored = set(absent_taxa) - ignored_absent_taxa
+                gained_abs = gained_leaves & absent_minus_ignored
+
+                logger.debug(
+                    f"[loose] {insertions_loci[i]} | checking parent={parent.name} "
+                    f"gained_leaves={sorted(gained_leaves)} "
+                    f"gained_amb={sorted(gained_amb)} "
+                    f"gained_abs={sorted(gained_abs)} "
+                    f"absent_taxa_keys={sorted(absent_taxa)} "
+                    f"ignored_absent={sorted(ignored_absent_taxa)} "
+                    f"absent_minus_ignored={sorted(absent_minus_ignored)}"
+                )
 
                 if not gained_amb:
+                    logger.debug(
+                        f"[loose] {insertions_loci[i]} | stopping at parent={parent.name}: "
+                        f"no new ambiguous taxa gained"
+                    )
                     break
 
                 if homoplasy_flag:
-                    if leaves_under_parent & (set(absent_taxa) - ignored_absent_taxa):
+                    if gained_abs:
+                        logger.debug(
+                            f"[loose] {insertions_loci[i]} | stopping at parent={parent.name}: "
+                            f"new absent taxa introduced: {sorted(gained_abs)}"
+                        )
                         break
                 else:
-                    if leaves_under_parent & set(absent_taxa):
+                    if gained_leaves & set(absent_taxa):
                         break
 
+                logger.debug(
+                    f"[loose] {insertions_loci[i]} | expanding to parent={parent.name} "
+                    f"(gained_amb={sorted(gained_amb)})"
+                )
                 current_mrca = parent
                 current_taxa |= gained_amb
                 if current_mrca not in mrcas:
                     mrcas.append(current_mrca)
                 included_taxa.append(set(current_taxa))
                 expanded = True
+
+            logger.debug(
+                f"[loose] {insertions_loci[i]} | final mrcas={[n.name for n in mrcas]}"
+            )
 
         # ============================================================
         # ------------------------ MEDIUM ----------------------------
