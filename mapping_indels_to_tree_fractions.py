@@ -216,8 +216,8 @@ def map_insertions(tree, taxa_insertions, insertions_loci, mode="strict"):
                     homoplasy_cases = leaves_under_mrca & set(absent_taxa)
                     if homoplasy_cases:
                         logger.info(
-                            f"Homoplasy detected in {','.join(homoplasy_cases)}. "
-                            f"Skipping {insertions_loci[i]}..."
+                            f"Skipping {insertions_loci[i]}"
+                            f"\tHomoplasy detected in {','.join(homoplasy_cases)}. "
                         )
                         continue
                     else:

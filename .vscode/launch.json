@@ -115,6 +115,21 @@
                 "--verbose"
 
             ]
+        },{
+            "name": "Prepate sites for HLmyoMyo6",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "/projects/project-aschleiter/src/ogre/prepare_customalgo_sites.py",
+            "console": "integratedTerminal",
+            "cwd": "/projects/project-aschleiter/viruses/analysis/mapping_vesper_ungapped/HLmyoMyo6",
+            "args": [
+                "-p",
+                "all_virusregions_HLmyoMyo6_in_HLrhiFer5_vsVesper/all_virusregions_HLmyoMyo6_in_HLrhiFer5_vs*.tsv",
+                "-q",
+                "../vesper_bats.list",
+                "-o",
+                "HLrhiFer5_test_sites.tsv"
+            ]
         },
         {
             "name": "Investigating alignments",
