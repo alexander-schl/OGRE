@@ -590,6 +590,12 @@ def main():
     with open(output_file, "w") as file:
         file.write(labeled_tree.write(format=1))
 
+    nodes_file = f"{output_file}.summary.nodes"
+    with open(nodes_file, "w") as file:
+        for node in tree.traverse():
+            loci = [loc for loc, _share in final_node_insertion_map.get(node.name, [])]
+            file.write(f"{node.name}\t{','.join(loci)}\n")
+
 
 if __name__ == "__main__":
     main()
