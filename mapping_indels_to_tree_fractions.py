@@ -185,6 +185,7 @@ def map_insertions(tree, taxa_insertions, insertions_loci, mode="strict"):
         absent_taxa = [t for t, s in taxa_insertions.items() if s[i] == '-']
 
         if not positive_taxa:
+            logger.info(f"Skipping {insertions_loci[i]}\tNo positive taxa in any ingroup species.")
             continue
 
         root = tree.get_tree_root()
@@ -206,6 +207,10 @@ def map_insertions(tree, taxa_insertions, insertions_loci, mode="strict"):
                 if len(positive_taxa) == 1:
                     current_mrca = tree & positive_taxa[0]
                 else:
+                    logger.info(
+                        f"Skipping {insertions_loci[i]}\t"
+                        f"Positive taxa span the entire tree (MRCA=root): {sorted(positive_taxa)}"
+                    )
                     continue
 
             leaves_under_mrca = {leaf.name for leaf in current_mrca.iter_leaves()}
@@ -595,6 +600,9 @@ def main():
         for node in tree.traverse():
             loci = [loc for loc, _share in final_node_insertion_map.get(node.name, [])]
             file.write(f"{node.name}\t{','.join(loci)}\n")
+
+    total_mapped = round(sum(share for loci in final_node_insertion_map.values() for _loc, share in loci))
+    logger.info(f"Total EVEs mapped to tree: {total_mapped}")
 
 
 if __name__ == "__main__":
