@@ -838,7 +838,7 @@ def align_chain_flanks(
 
 
 def align_flanks_and_insertion(header, line, outgroup_name, outgroup_path, reference, flanking_distance,
-                               reference_loci_region_dict, chrom_sizes_dict, extension_range):
+                               reference_loci_region_dict, chrom_sizes_dict, extension_range, flanking_score):
     """
 
     Args:
@@ -880,7 +880,6 @@ def align_flanks_and_insertion(header, line, outgroup_name, outgroup_path, refer
     
     # parameters for flank comparison
     max_flank_step_number = 10
-    flanking_score = 0.7
 
     outgroup_upstream_coord = int(line[2])
     outgroup_downstream_coord = int(line[3])
@@ -1696,7 +1695,7 @@ def main():
         "--flankingscore",
         type=str,
         required=False,
-        default=0.50,
+        default=0.65,
         help="Threshold of aligning sequences in both flanks of a viral indel to reach, for it to be counted as the same locus."
     )
 
@@ -1875,7 +1874,7 @@ def main():
                 query_taxa_dict = align_flanks_and_insertion(passed_lines[0], line, outgroup_genome, outgroup_path,
                                                             reference,
                                                             flanking_distance, reference_loci_region_dict,
-                                                            chrom_sizes_dict, extension_range)
+                                                            chrom_sizes_dict, extension_range, flanking_score)
                 if query_taxa_dict is not None and list(query_taxa_dict.keys())[0] != "":
                     list_of_query_taxa_dict.append(query_taxa_dict)
     
