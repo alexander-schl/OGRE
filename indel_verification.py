@@ -823,12 +823,19 @@ def align_chain_flanks(
     # Set flank_failed flag for every taxon based on final scores.
     # Taxa that hit an early-exit continue above will have score 0 (< flanking_score),
     # so they are correctly flagged here without needing per-branch flag setting.
+    # For the reference species only one passing flank is sufficient to proceed
+    # with alignment; both must fail to set flank_failed (resulting in ? classification).
     for query_taxon in query_taxa:
         s_up = query_taxa_dict[query_taxon].get("score_upstream") or 0
         s_down = query_taxa_dict[query_taxon].get("score_downstream") or 0
-        query_taxa_dict[query_taxon]["flank_failed"] = (
-            s_up < flanking_score or s_down < flanking_score
-        )
+        if query_taxon == reference:
+            query_taxa_dict[query_taxon]["flank_failed"] = (
+                s_up < flanking_score and s_down < flanking_score
+            )
+        else:
+            query_taxa_dict[query_taxon]["flank_failed"] = (
+                s_up < flanking_score or s_down < flanking_score
+            )
 
 
 def align_flanks_and_insertion(header, line, outgroup_name, outgroup_path, reference, flanking_distance,
@@ -1399,7 +1406,10 @@ def check_overlap(locus, blacklist, fraction, flanking_distance=0):
     logger.info(f"bl_lengths:{bl_lengths}")
 
     # Condition: overlap covers >=fraction of locus OR >=fraction of blacklist
-    cond = (overlap_len / locus_len >= fraction) | (overlap_len / bl_lengths >= fraction)
+    if fraction == 0:
+        cond = (overlap_len / locus_len > fraction) | (overlap_len / bl_lengths > fraction)
+    else:
+        cond = (overlap_len / locus_len >= fraction) | (overlap_len / bl_lengths >= fraction)
     # blacklist_cover_fraction = 0.1
     # cond = (overlap_len / locus_len >= fraction) & (overlap_len / bl_lengths >= blacklist_cover_fraction)
     logger.warning(f"cond:{cond}")
@@ -1625,7 +1635,7 @@ def main():
                     r_chrom, r_start, r_end, _ = reference_insertion_coords.split(",")[:4]
                     reference_insertion_coords_formatted = f"{r_chrom}:{r_start}-{r_end}"
                     blacklisted_ingroup = check_overlap(reference_loci_region_dict[reference_insertion_coords_formatted],
-                                                        blacklisted_coordinates_ingroup, fraction)
+                                                        blacklisted_coordinates_ingroup, 0)
                     if blacklisted_ingroup:  # remove only if outgroup locus and ingroup locus is blacklisted
                         removed_loci.append((outgroup_locus, reference_loci_region_dict[reference_insertion_coords_formatted]))
                         logger.info(
