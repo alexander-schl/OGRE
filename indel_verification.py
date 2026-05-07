@@ -619,6 +619,7 @@ def align_chain_flanks(
     outgroup_name,
     flanking_distance,
     flanking_score,
+    reference,
     max_flank_step_number=10,
 ):
     """
@@ -834,7 +835,7 @@ def align_chain_flanks(
     for query_taxon in query_taxa:
         s_up = query_taxa_dict[query_taxon].get("score_upstream") or 0
         s_down = query_taxa_dict[query_taxon].get("score_downstream") or 0
-        if query_taxon == reference:
+        if query_taxon == reference: # we have already some EVE evidence for the reference therefore we need both flanks to fail to disregard the EVE
             query_taxa_dict[query_taxon]["flank_failed"] = (
                 s_up < flanking_score and s_down < flanking_score
             )
@@ -1003,6 +1004,7 @@ def align_flanks_and_insertion(header, line, outgroup_name, outgroup_path, refer
         outgroup_name,
         flanking_distance,
         flanking_score,
+        reference,
         max_flank_step_number=max_flank_step_number,
     )
 
