@@ -354,94 +354,6 @@ def move_coords(chr, start, end, strand, extension_size, end_of_chrom):
     return chr, start_new, end_new
 
 
-def align_extended_upstream_flanks(
-    query_taxa,
-    query_seqs_upstream_coords,
-    query_taxa_dict,
-    outgroup_upstream_coord,
-    outgroup_downstream_coord,
-    outgroup_chr,
-    outgroup_name,
-    chrom_sizes_dict,
-    flanking_distance,
-    flanking_score,
-    max_flank_step_number=10
-):
-    """
-    Extended flank approach for upstream flank confirmation.
-
-    Instead of sliding a fixed-size window in lockstep, grows the comparison window
-    from flanking_distance up to max_flank_step_number * flanking_distance in steps of
-    flanking_distance (e.g. 50, 100, 150, ..., 500 bp). Both the query and outgroup
-    windows always anchor at their respective locus boundaries and extend outward.
-    Stops as soon as score >= flanking_score. Falls back to the best score seen.
-
-    Updates query_taxa_dict in-place with 'score_upstream' and 'flankup_coords'.
-    """
-    outgroup_genome = f"/beegfs/projects/hillerlab/genome/gbdb-HL/{outgroup_name}/{outgroup_name}.2bit"
-
-    for i, query_taxon in enumerate(query_taxa):
-
-        if query_seqs_upstream_coords[i] is None or "query_coords" not in query_taxa_dict[query_taxon]:
-            query_taxa_dict[query_taxon]["score_upstream"] = 0
-            query_taxa_dict[query_taxon]["flankup_coords"] = None
-            continue
-
-        query_genome = f"/beegfs/projects/hillerlab/genome/gbdb-HL/{query_taxon}/{query_taxon}.2bit"
-        query_coords_str = query_taxa_dict[query_taxon]["query_coords"]
-        query_chr, _, _, query_strand = query_coords_str.split(",")
-
-        chr_flankup, coords_flankup = query_seqs_upstream_coords[i].split(":")
-        start_flankup, end_flankup = map(int, coords_flankup.split("-"))
-
-        # Locus boundary: where the upstream flank meets the insertion.
-        # For + strand: end_flankup == query_start (left edge of insertion).
-        # For - strand (after coord swap): start_flankup == query_end (right edge of insertion).
-        locus_boundary_query = end_flankup if query_strand == "+" else start_flankup
-
-        query_chrom_size = int(chrom_sizes_dict[query_taxon][query_chr])
-
-        best_score = -1
-        best_coords = None
-
-        for step in range(1, max_flank_step_number + 1):
-            window_size = step * int(flanking_distance)
-
-            # Query window: grows upstream from locus boundary, strand-aware
-            if query_strand == "+":
-                q_start = max(0, locus_boundary_query - window_size)
-                q_end = locus_boundary_query
-            else:
-                q_start = locus_boundary_query
-                q_end = min(query_chrom_size, locus_boundary_query + window_size)
-
-            # Outgroup window: always + strand, grows left from outgroup locus boundary
-            out_start = max(0, outgroup_upstream_coord - window_size)
-            out_end = outgroup_upstream_coord
-
-            query_sub_record = get_seq(query_genome, chr_flankup, q_start, q_end, query_strand, "upstream")
-            out_sub_record = get_seq(outgroup_genome, outgroup_chr, out_start, out_end, "+", "upstream")
-
-            score = align_with_parasail(out_sub_record, query_sub_record)
-            window_coords = f"{chr_flankup}:{q_start}-{q_end}"
-
-            logger.debug(f"[ext_upstream] {query_taxon} step={step} window={window_size}bp score={score:.3f}")
-
-            if query_taxon == "HLmyoDau2":
-                print(f"{outgroup_chr}:{outgroup_upstream_coord}-{outgroup_downstream_coord}\t{out_sub_record.id}\t{query_sub_record.id}\t{score}\t{step}\t{query_strand}")
-
-            if score > best_score:
-                best_score = score
-                best_coords = window_coords
-
-            if score >= flanking_score:
-                logger.info(f"[ext_upstream] {query_taxon}: passed at step={step} ({window_size}bp), score={score:.3f}")
-                break
-
-        query_taxa_dict[query_taxon]["score_upstream"] = best_score if best_score >= 0 else 0
-        query_taxa_dict[query_taxon]["flankup_coords"] = best_coords
-
-
 def _load_chain_file(chain_file_path):
     """Parse a (possibly gzipped) chain file into {chain_id (int): (header, blocks)}."""
     chain_map = {}
@@ -620,7 +532,7 @@ def align_chain_flanks(
     flanking_distance,
     flanking_score,
     reference,
-    max_flank_step_number=10,
+    max_flank_step_number=20,
 ):
     """
     For each ingroup taxon, use the chain that originally identified the locus to
@@ -887,22 +799,12 @@ def align_flanks_and_insertion(header, line, outgroup_name, outgroup_path, refer
         return None
     
     # parameters for flank comparison
-    max_flank_step_number = 10
+    max_flank_step_number = 20
 
     outgroup_upstream_coord = int(line[2])
     outgroup_downstream_coord = int(line[3])
     outgroup_chr = line[1]
 
-    # check for coordinates extending beyond the chromosome
-    # if outgroup_upstream_coord - flanking_distance * max_flank_step_number > 0:
-    #     outgroup_upstream_coord_ext = outgroup_upstream_coord - flanking_distance * max_flank_step_number
-    # else:
-    #     outgroup_upstream_coord_ext = 0
-
-    # if outgroup_downstream_coord + flanking_distance * max_flank_step_number < int(chrom_sizes_dict[outgroup_name][outgroup_chr]):
-    #     outgroup_downstream_coord_ext = outgroup_downstream_coord + flanking_distance * max_flank_step_number
-    # else:
-    #     outgroup_downstream_coord_ext = int(chrom_sizes_dict[outgroup_name][outgroup_chr])
 
     if outgroup_upstream_coord - flanking_distance > 0:
         outgroup_upstream_coord_ext = outgroup_upstream_coord - flanking_distance
@@ -1076,9 +978,15 @@ def align_flanks_and_insertion(header, line, outgroup_name, outgroup_path, refer
                                                                            "query_seq_middle_extended"], True)
                 if aln_start is not None and aln_end is not None:
                     _, _, _, query_strand = query_taxa_dict[query_taxa[i]]["query_coords"].split(",")
+                    coords_middle_ext = query_taxa_dict[query_taxa[i]]["query_seq_middle_coords_extended"]
+                    logger.debug(
+                        f"get_viral_coords (extended) {query_taxa[i]}: coords_middle={coords_middle_ext}, "
+                        f"aln_start={aln_start}, aln_end={aln_end}, strand={query_strand}, "
+                        f"window_len={len(query_taxa_dict[query_taxa[i]]['query_seq_middle_extended'].seq)}"
+                    )
                     viral_alignment_coords = get_viral_coords(
-                        query_taxa_dict[query_taxa[i]]["query_seq_middle_coords_extended"], aln_start, aln_end,
-                        query_strand)
+                        coords_middle_ext, aln_start, aln_end, query_strand)
+                    logger.debug(f"  -> viral_alignment_coords={viral_alignment_coords}")
                 else:
                     viral_alignment_coords = None
                 query_taxa_dict[query_taxa[i]]["viral_alignment_coords"] = viral_alignment_coords
@@ -1092,8 +1000,14 @@ def align_flanks_and_insertion(header, line, outgroup_name, outgroup_path, refer
                 score_middle, aln_start, aln_end = align_with_parasail(ref_query_middle, query_seqs_middle[i], True)
                 if aln_start is not None and aln_end is not None:
                     _, _, _, query_strand = query_taxa_dict[query_taxa[i]]["query_coords"].split(",")
+                    logger.debug(
+                        f"get_viral_coords (non-extended) {query_taxa[i]}: coords_middle={query_seqs_middle_coords[i]}, "
+                        f"aln_start={aln_start}, aln_end={aln_end}, strand={query_strand}, "
+                        f"window_len={len(query_seqs_middle[i].seq)}, ref_len={len(ref_query_middle.seq)}"
+                    )
                     viral_alignment_coords = get_viral_coords(
                         query_seqs_middle_coords[i], aln_start, aln_end, query_strand)
+                    logger.debug(f"  -> viral_alignment_coords={viral_alignment_coords}")
                 else:
                     viral_alignment_coords = None
                 query_taxa_dict[query_taxa[i]]["viral_alignment_coords"] = viral_alignment_coords
