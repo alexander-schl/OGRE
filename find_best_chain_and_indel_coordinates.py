@@ -82,7 +82,7 @@ def filter_dict(chains_dict, viral_hits):
     return virus_chains_dict
 
 
-def get_query_coordinates(chains_keys, chains_dict, eve_start, eve_end, flanking_distance_threshold):
+def get_query_coordinates(chains_keys, chains_dict, eve_start, eve_end, flanking_distance_threshold, outgroup_increase):
     results = []
 
     for chain_key in chains_keys:
@@ -233,6 +233,12 @@ def get_query_coordinates(chains_keys, chains_dict, eve_start, eve_end, flanking
         bed_start = inferred_start
         bed_end = inferred_end + 1
 
+        # increae outgroup coord window to catch close EVEs with slightly different outgroupp coords because of chains
+        if outgroup_increase:
+            print(f"Applied outgroup_increase of {outgroup_increase} to {query_chrom}:{inferred_start}-{inferred_end}")
+            bed_start -= outgroup_increase
+            bed_end += outgroup_increase
+
         if ref_missing_before is not None and ref_missing_after is not None:
             flanking_distance = abs(ref_missing_after - ref_missing_before)
         else:
@@ -278,14 +284,14 @@ def get_query_coordinates(chains_keys, chains_dict, eve_start, eve_end, flanking
     return filtered_results
 
 
-def save_results(outfile, virus_chains_dict, chains_dict, flanking_distance):
+def save_results(outfile, virus_chains_dict, chains_dict, flanking_distance, outgroup_increase):
     top_chain_per_virus = []
     for virus in virus_chains_dict:
         chain_keys = virus_chains_dict[virus]
         ref_chromosome, eve_start, eve_end, hit_name = virus.split("$")[:4]
         eve_start = int(eve_start)
         eve_end = int(eve_end)
-        results_tc = get_query_coordinates(chain_keys, chains_dict, eve_start, eve_end, flanking_distance)
+        results_tc = get_query_coordinates(chain_keys, chains_dict, eve_start, eve_end, flanking_distance, outgroup_increase)
         try:
             top_chain = results_tc[0]
         except IndexError:
@@ -346,6 +352,14 @@ def main():
         help="The minimum chain score to consider the chain when identifying orthology. Default is 100000."
     )
 
+    parser.add_argument(
+        "--outgroup_increase",
+        type=int,
+        required=False,
+        default=0,
+        help="The number of bases by which to increase the calculated up- and downstream coordinates in the outgroup."
+    )
+
     # Parse the command-line arguments
     args = parser.parse_args()
 
@@ -355,9 +369,10 @@ def main():
     chains_file = args.chains
     flanking_distance = args.flankingdistance
     chain_score = int(args.chain_score)
+    outgroup_increase = int(args.outgroup_increase)
 
     print(
-        "REMEMBER: The input bed file should not be the man-merged file but instead completely merged -> non-overlapping regions!!!")
+        "REMEMBER: The input bed file should not be the man-merged file but instead completely merged -> non-overlapping regions!")
 
     # chain_file = "/home/aschleiter/master/find_indel/testchains"
     chains_dict = parse_chain_file(chains_file, chain_score)
@@ -369,7 +384,7 @@ def main():
 
     virus_chains_dict = filter_dict(chains_dict, viral_hits)
 
-    save_results(output_file, virus_chains_dict, chains_dict, flanking_distance)
+    save_results(output_file, virus_chains_dict, chains_dict, flanking_distance, outgroup_increase)
 
 
 if __name__ == "__main__":
