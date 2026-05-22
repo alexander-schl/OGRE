@@ -758,7 +758,7 @@ def align_chain_flanks(
 
 
 def align_flanks_and_insertion(header, line, outgroup_name, outgroup_path, reference, flanking_distance,
-                               reference_loci_region_dict, chrom_sizes_dict, extension_range, flanking_score):
+                               reference_loci_region_dict, chrom_sizes_dict, extension_range, flanking_score, outgroup_increase):
     """
 
     Args:
@@ -803,29 +803,32 @@ def align_flanks_and_insertion(header, line, outgroup_name, outgroup_path, refer
 
     outgroup_upstream_coord = int(line[2])
     outgroup_downstream_coord = int(line[3])
+    # shift flank start/end by amount of increased outgroup window in step2 of OGRE
+    outgroup_upstream_coord_flank = outgroup_upstream_coord + outgroup_increase
+    outgroup_downstream_coord_flank = outgroup_downstream_coord - outgroup_increase
     outgroup_chr = line[1]
 
 
-    if outgroup_upstream_coord - flanking_distance > 0:
-        outgroup_upstream_coord_ext = outgroup_upstream_coord - flanking_distance
-    else:
-        outgroup_upstream_coord_ext = 0
+    # if outgroup_upstream_coord - flanking_distance > 0:
+    #     outgroup_upstream_coord_ext = outgroup_upstream_coord - flanking_distance
+    # else:
+    #     outgroup_upstream_coord_ext = 0
 
-    if outgroup_downstream_coord + flanking_distance < int(chrom_sizes_dict[outgroup_name][outgroup_chr]):
-        outgroup_downstream_coord_ext = outgroup_downstream_coord + flanking_distance
-    else:
-        outgroup_downstream_coord_ext = int(chrom_sizes_dict[outgroup_name][outgroup_chr])
+    # if outgroup_downstream_coord + flanking_distance < int(chrom_sizes_dict[outgroup_name][outgroup_chr]):
+    #     outgroup_downstream_coord_ext = outgroup_downstream_coord + flanking_distance
+    # else:
+    #     outgroup_downstream_coord_ext = int(chrom_sizes_dict[outgroup_name][outgroup_chr])
 
 
-    outgroup_seq_upstream = get_seq(outgroup_path, outgroup_chr, outgroup_upstream_coord_ext,
-                                    outgroup_upstream_coord, "+",
-                                    "upstream")
+    # outgroup_seq_upstream = get_seq(outgroup_path, outgroup_chr, outgroup_upstream_coord_ext,
+    #                                outgroup_upstream_coord, "+",
+    #                                "upstream")
     outgroup_seq_middle = get_seq(outgroup_path, outgroup_chr, outgroup_upstream_coord, outgroup_downstream_coord, "+",
                                   "middle")
-    outgroup_seq_downstream = get_seq(outgroup_path, outgroup_chr, outgroup_downstream_coord,
-                                      outgroup_downstream_coord_ext
-                                      ,
-                                      "+", "downstream")
+    # outgroup_seq_downstream = get_seq(outgroup_path, outgroup_chr, outgroup_downstream_coord,
+    #                                  outgroup_downstream_coord_ext
+    #                                  ,
+    #                                  "+", "downstream")
 
     query_seqs_upstream = []
     query_seqs_upstream_coords = []
@@ -900,8 +903,8 @@ def align_flanks_and_insertion(header, line, outgroup_name, outgroup_path, refer
     align_chain_flanks(
         query_taxa,
         query_taxa_dict,
-        outgroup_upstream_coord,
-        outgroup_downstream_coord,
+        outgroup_upstream_coord_flank,
+        outgroup_downstream_coord_flank,
         outgroup_chr,
         outgroup_name,
         flanking_distance,
@@ -1032,9 +1035,9 @@ def align_flanks_and_insertion(header, line, outgroup_name, outgroup_path, refer
     query_taxa_dict[outgroupname]["score_downstream"] = 1.0
     query_taxa_dict[outgroupname]["score_middle"] = outgroup_middle_score
     query_taxa_dict[outgroupname][
-        "flankup_coords"] = f"{outgroup_chr}:{outgroup_upstream_coord - flanking_distance * max_flank_step_number}-{outgroup_upstream_coord}"
+        "flankup_coords"] = f"{outgroup_chr}:{outgroup_upstream_coord_flank - flanking_distance * max_flank_step_number}-{outgroup_upstream_coord_flank}"
     query_taxa_dict[outgroupname][
-        "flankdown_coords"] = f"{outgroup_chr}:{outgroup_downstream_coord}-{outgroup_downstream_coord + flanking_distance * max_flank_step_number}"
+        "flankdown_coords"] = f"{outgroup_chr}:{outgroup_downstream_coord_flank}-{outgroup_downstream_coord_flank + flanking_distance * max_flank_step_number}"
     query_taxa_dict[outgroupname][
         "middle_coords"] = outgroup_middle_coords
     query_taxa_dict[outgroupname]["query_seq_middle_coords_extended"] = None
@@ -1481,6 +1484,14 @@ def main():
         "reclassifies all EVE candidates."
     )
 
+    parser.add_argument(
+        "--outgroup_increase",
+        type=int,
+        required=False,
+        default=50,
+        help="The number of bases by which up- and downstream coordinates in the outgroup were calculated in step 2 of OGRE. Needed for shifting flank to EVE insertion point."
+    )
+
     # Parse the command-line arguments
     args = parser.parse_args()
 
@@ -1500,6 +1511,7 @@ def main():
     tree_path = args.tree
     extension_range = int(args.extension)
     reclassify_lqtd = args.reclassify_lqtd
+    outgroup_increase= int(args.outgroup_increase)
     
 
     # read tree for test
@@ -1607,7 +1619,7 @@ def main():
                 query_taxa_dict = align_flanks_and_insertion(passed_lines[0], line, outgroup_genome, outgroup_path,
                                                             reference,
                                                             flanking_distance, reference_loci_region_dict,
-                                                            chrom_sizes_dict, extension_range, flanking_score)
+                                                            chrom_sizes_dict, extension_range, flanking_score, outgroup_increase)
                 if query_taxa_dict is not None and list(query_taxa_dict.keys())[0] != "":
                     list_of_query_taxa_dict.append(query_taxa_dict)
     
