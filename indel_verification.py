@@ -247,9 +247,6 @@ def align_with_parasail(s1, s2, align_viral_region=False):
         # Find positions in the alignment string where s1 (EVE) is non-gap.
         aln_start_raw = None
         aln_end_raw = None
-        # Find positions in the alignment string where s1 (EVE) is non-gap.
-        aln_start_raw = None
-        aln_end_raw = None
         for i, c in enumerate(aln_s1):
             if c != "-":
                 aln_start_raw = i
@@ -296,8 +293,6 @@ def get_viral_coords(coords_middle, aln_start, aln_end, query_strand):
     """
     Calculate genomic coordinates of the EVE in the ingroup based on
     where the semi-global alignment placed it within the search window.
-    Calculate genomic coordinates of the EVE in the ingroup based on
-    where the semi-global alignment placed it within the search window.
 
     Args:
         coords_middle: Genomic coordinates of the ingroup search window ("chr:start-end")
@@ -307,7 +302,6 @@ def get_viral_coords(coords_middle, aln_start, aln_end, query_strand):
                    aligned EVE base (non-gap chars in aln_s2[:last_s1_pos+1])
         query_strand: Strand of the ingroup locus ('+' or '-')
 
-    Returns: genomic coordinate string "chr:start-end"
     Returns: genomic coordinate string "chr:start-end"
     """
     chrom, coords = coords_middle.split(":")
