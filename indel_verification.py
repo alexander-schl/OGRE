@@ -1324,13 +1324,16 @@ def check_overlap(locus, blacklist, fraction, flanking_distance=0):
     logger.info(f"locus_len:{locus_len}")
     logger.info(f"bl_lengths:{bl_lengths}")
 
-    # Condition: overlap covers >=fraction of locus OR >=fraction of blacklist
+    # Condition: reciprocal overlap — >=fraction of locus AND >=fraction of blacklist entry
     if fraction == 0:
-        cond = (overlap_len / locus_len > fraction) | (overlap_len / bl_lengths > fraction)
+        cond = (overlap_len / locus_len > fraction) & (overlap_len / bl_lengths > fraction)
     else:
-        cond = (overlap_len / locus_len >= fraction) | (overlap_len / bl_lengths >= fraction)
-    # blacklist_cover_fraction = 0.1
-    # cond = (overlap_len / locus_len >= fraction) & (overlap_len / bl_lengths >= blacklist_cover_fraction)
+        cond = (overlap_len / locus_len >= fraction) & (overlap_len / bl_lengths >= fraction)
+    # old non-reciprocal: either side covered sufficed
+    # if fraction == 0:
+    #     cond = (overlap_len / locus_len > fraction) | (overlap_len / bl_lengths > fraction)
+    # else:
+    #     cond = (overlap_len / locus_len >= fraction) | (overlap_len / bl_lengths >= fraction)
     logger.warning(f"cond:{cond}")
     return cond.any()
 
@@ -1555,23 +1558,30 @@ def main():
                 blacklisted_outgroup = check_overlap(outgroup_locus, blacklisted_coordinates_outgroup, fraction,
                                                      flanking_distance)
 
-                # if outgroup locus overlaps with blacklist,
-                # check ingroup locus to account for multiple EVEs on same insertion sequence identified by one outgroup locus
+                # outgroup overlap alone is sufficient to filter
                 if blacklisted_outgroup:
-                    ingroup_reference_index = lines[0].split("\t").index(f"{reference}")
-                    reference_insertion_coords = line.split("\t")[ingroup_reference_index]
-                    r_chrom, r_start, r_end, _ = reference_insertion_coords.split(",")[:4]
-                    reference_insertion_coords_formatted = f"{r_chrom}:{r_start}-{r_end}"
-                    blacklisted_ingroup = check_overlap(reference_loci_region_dict[reference_insertion_coords_formatted],
-                                                        blacklisted_coordinates_ingroup, 0)
-                    if blacklisted_ingroup:  # remove only if outgroup locus and ingroup locus is blacklisted
-                        removed_loci.append((outgroup_locus, reference_loci_region_dict[reference_insertion_coords_formatted]))
-                        logger.info(
-                            f"Outgroup locus {outgroup_locus} and reference locus {reference_insertion_coords} are blacklisted. Skipping indel verification...")
-                    else:
-                        passed_lines.append(line)
+                    removed_loci.append((outgroup_locus, ""))
+                    logger.info(
+                        f"Outgroup locus {outgroup_locus} is blacklisted. Skipping indel verification...")
                 else:
                     passed_lines.append(line)
+
+                # old: also required ingroup coordinate overlap before filtering
+                # if blacklisted_outgroup:
+                #     ingroup_reference_index = lines[0].split("\t").index(f"{reference}")
+                #     reference_insertion_coords = line.split("\t")[ingroup_reference_index]
+                #     r_chrom, r_start, r_end, _ = reference_insertion_coords.split(",")[:4]
+                #     reference_insertion_coords_formatted = f"{r_chrom}:{r_start}-{r_end}"
+                #     blacklisted_ingroup = check_overlap(reference_loci_region_dict[reference_insertion_coords_formatted],
+                #                                         blacklisted_coordinates_ingroup, 0)
+                #     if blacklisted_ingroup:  # remove only if outgroup locus and ingroup locus is blacklisted
+                #         removed_loci.append((outgroup_locus, reference_loci_region_dict[reference_insertion_coords_formatted]))
+                #         logger.info(
+                #             f"Outgroup locus {outgroup_locus} and reference locus {reference_insertion_coords} are blacklisted. Skipping indel verification...")
+                #     else:
+                #         passed_lines.append(line)
+                # else:
+                #     passed_lines.append(line)
 
         except FileNotFoundError:
             logger.info(f"Blacklist file for {reference} doesn't (yet) exist. Skipping blacklist filtering...")
