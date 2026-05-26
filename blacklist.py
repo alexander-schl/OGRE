@@ -270,19 +270,21 @@ def main():
 
                 coords = coord_dict.get(species, set())
 
-                if not coords:
-                    continue
+                # old: skip entries without ingroup coords
+                # if not coords:
+                #     continue
 
-                coord_intervals = [split_coord(c) for c in coords]
-
-                coord_intervals = merge_viral_coords(
-                    coord_intervals,
-                    args.fraction
-                )
-
-                merged_coords = [
-                    locus_str(c, s, e) for c, s, e in coord_intervals
-                ]
+                if coords:
+                    coord_intervals = [split_coord(c) for c in coords]
+                    coord_intervals = merge_viral_coords(
+                        coord_intervals,
+                        args.fraction
+                    )
+                    merged_coords = [
+                        locus_str(c, s, e) for c, s, e in coord_intervals
+                    ]
+                else:
+                    merged_coords = []
 
                 f.write(
                     f"{locus_str(chrom,start,end)}\t"
