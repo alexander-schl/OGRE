@@ -161,48 +161,48 @@
             ]
         },
         {
-            "name": "Indel verification HLmyoDau2 with blacklsit",
+            "name": "Indel verification HLmyoCal2 with blacklsit",
             "type": "debugpy",
             "request": "launch",
             "program": "/projects/project-aschleiter/src/ogre/indel_verification.py",
             "console": "integratedTerminal",
-            "cwd": "/projects/project-aschleiter/viruses/analysis/blacklist_test",
+            "cwd": "/projects/project-aschleiter/viruses/analysis/blacklist_test_real",
             "args": [
                 "-i",
-                "HLmyoDau2/indel_search/HLrhiFer5_sites_part_1061.tsv",
+                "HLmyoCal2/HLrhiFer5_sites.tsv",
                 "--outgroup",
                 "HLrhiFer5",
                 "-f",
                 "50",
                 "-r",
-                "HLmyoDau2",
+                "HLmyoCal2",
                 "--blacklist",
-                "blacklists/HLmyoDau2_blacklist.tsv",
+                "blacklists/HLmyoCal2_blacklist.tsv",
                 "-m",
-                "HLmyoDau2/HLmyoDau2_eve_candidates.tsv",
+                "HLmyoCal2/HLmyoCal2_eve_candidates.tsv",
                 "--output",
-                "HLmyoDau2/indel_search/HLrhiFer5_sites_part_1061.tsv.out",
+                "HLmyoCal2/HLrhiFer5_sites.tsv.out",
                 "--tree",
                 "/projects/project-aschleiter/viruses/bats/tree/tree21fam_vesper_time_scaled.tree"
-
             ]
         },
         {
-            "name": "Blacklist test real data HLmyoMyo6",
+            "name": "Blacklist test real data HLmyoMys2A",
             "type": "debugpy",
             "request": "launch",
             "program": "/projects/project-aschleiter/src/ogre/blacklist.py",
             "console": "integratedTerminal",
-            "cwd": "/projects/project-aschleiter/viruses/analysis/mapping_vesper",
+            "cwd": "/projects/project-aschleiter/viruses/analysis/blacklist_test_real",
             "args": [
                 "-i",
-                "HLmyoMyo6/HLmyoMyo6_evidence.txt",
+                "HLmyoMys2A/HLmyoMys2A_evidence.updated.txt",
                 "--overlapped",
-                "HLmyoMyo6/indel_search/HLrhiFer5_sites_part_*tsv.out.removed_loci",
+                "HLmyoMys2A/indel_search/HLrhiFer5_sites_part_*tsv.out.removed_loci",
                 "-o",
                 "blacklists",
                 "-r",
-                "HLmyoMyo6"
+                "HLmyoMys2A",
+                "--verbose"
             ]
         },
         {

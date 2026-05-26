@@ -1,9 +1,12 @@
 import argparse
+import logging
 import pandas as pd
 from pathlib import Path
 import glob
 import os
 import re
+
+logger = logging.getLogger(__name__)
 
 COORD_RE = re.compile(r"^[^:\s]+:\d+-\d+$")
 
@@ -122,7 +125,13 @@ def merge_loci_df(loci, fraction):
 
         if cond:
 
-            cur_end = max(cur_end, end)
+            new_end = max(cur_end, end)
+            logger.info(
+                f"Merging {locus_str(chrom, start, end)} into "
+                f"{locus_str(cur_chrom, cur_start, cur_end)} -> "
+                f"{locus_str(cur_chrom, cur_start, new_end)}"
+            )
+            cur_end = new_end
             cur_refs |= refs
 
             for sp, vals in coords.items():
@@ -154,30 +163,49 @@ def main():
 
     parser.add_argument("--flank_size", type=int, default=50)
     parser.add_argument("--fraction", type=float, default=0.5)
+    parser.add_argument("-v", "--verbose", action="store_true", default=False)
 
     args = parser.parse_args()
 
+    log_file = f"{args.input}_blacklist.log"
+    handler = logging.FileHandler(log_file)
+    handler.setFormatter(logging.Formatter("%(asctime)s - %(levelname)s - %(message)s"))
+    logger.addHandler(handler)
+    logger.setLevel(logging.INFO if args.verbose else logging.WARNING)
+
+    logger.info(f"Input:     {args.input}")
+    logger.info(f"Reference: {args.reference}")
+    logger.info(f"Output:    {args.output}")
+    logger.info(f"Flank:     {args.flank_size}  Fraction: {args.fraction}")
+
     df = pd.read_csv(args.input, sep="\t", dtype=str).fillna("")
+    logger.info(f"Loaded {len(df)} rows from input TSV")
 
     outgroup_col = next((c for c in df.columns if c.startswith("viral_indel_locus_")), None)
     if outgroup_col is None:
         raise ValueError("No viral_indel_locus_ column found")
+    logger.info(f"Outgroup locus column: {outgroup_col}")
 
     overlap_files = glob.glob(args.overlapped)
+    logger.info(f"Found {len(overlap_files)} overlap file(s)")
 
     outdir = Path(args.output)
     outdir.mkdir(parents=True, exist_ok=True)
 
-    for col in [c for c in df.columns if c.endswith("_indel_presence")]:
+    presence_cols = [c for c in df.columns if c.endswith("_indel_presence")]
+    logger.info(f"Processing {len(presence_cols)} species")
+
+    for col in presence_cols:
 
         species = col.replace("_indel_presence", "")
         coord_col = f"{species}_viral_alignment_coords"
 
-        blacklist_file = outdir / f"{species}_blacklist.tsv"
+        blacklist_file = outdir / f"{species}.blacklist.tsv"
 
         loci = []
 
         # Load existing blacklist
+        n_existing = 0
         if blacklist_file.exists():
 
             with open(blacklist_file) as f:
@@ -203,8 +231,17 @@ def main():
                     loci.append(
                         (chrom, start, end, ref_set, coord_dict)
                     )
+                    n_existing += 1
+                    logger.info(
+                        f"{species}: [existing] og={og}  "
+                        f"refs={','.join(sorted(ref_set))}  "
+                        f"ingroup={','.join(sorted(coord_dict.get(species, set())))}"
+                    )
+
+            logger.info(f"{species}: loaded {n_existing} existing blacklist entries")
 
         # Evidence from TSV
+        n_tsv = 0
         for _, row in df.iterrows():
 
             value = str(row[col])
@@ -230,8 +267,15 @@ def main():
             loci.append(
                 (chrom, start, end, {args.reference}, coord_dict)
             )
+            n_tsv += 1
+            logger.info(
+                f"{species}: [TSV] og={og}  ingroup={species_coord or '(none)'}"
+            )
+
+        logger.info(f"{species}: added {n_tsv} loci from TSV (+ or ? rows)")
 
         # Evidence from overlap files
+        n_overlap = 0
         for ov_file in overlap_files:
 
             with open(ov_file) as f:
@@ -261,9 +305,19 @@ def main():
                     loci.append(
                         (chrom, start, end, {args.reference}, coord_dict)
                     )
+                    n_overlap += 1
+                    logger.info(
+                        f"{species}: [overlap] og={og}  ingroup={coord or '(none)'}"
+                    )
+
+        logger.info(f"{species}: added {n_overlap} loci from overlap files")
+        logger.info(f"{species}: merging {len(loci)} total loci")
 
         merged = merge_loci_df(loci, args.fraction)
 
+        logger.info(f"{species}: {len(merged)} entries after merging")
+
+        n_written = 0
         with open(blacklist_file, "w") as f:
 
             for chrom, start, end, refs, coord_dict in sorted(merged):
@@ -291,12 +345,17 @@ def main():
                     f"{','.join(sorted(refs))}\t"
                     f"{','.join(merged_coords)}\n"
                 )
+                n_written += 1
 
+        logger.info(f"{species}: wrote {n_written} entries to {blacklist_file}")
+
+    logger.info("Removing overlap files")
     for ov_file in overlap_files:
         try:
             os.remove(ov_file)
         except OSError:
             pass
+    logger.info("Done")
 
 
 if __name__ == "__main__":
