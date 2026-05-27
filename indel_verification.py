@@ -114,6 +114,7 @@ def create_reference_loci_region_dict(reference_insertion_loci, eve_candidates):
                 region_end = key_end
             reference_loci_region_dict[key] = f"{region_chrom}:{region_start}-{region_end}"
 
+    logger.info(f"Finished building reference_loci_region_dict for {reference_insertion_loci}")
     # logger.warning(reference_loci_region_dict)
     return reference_loci_region_dict
 
