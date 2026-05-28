@@ -1607,7 +1607,7 @@ def main():
     if not passed_lines[1:] and blacklist_file:
         logger.info(f"All sites for input file {input_file} were blacklisted, skipping...")
         with open(output_file, "w") as file:
-            file.write(f"{evidence_header}")
+            file.write(f"{evidence_header}\n")
         sys.exit(0)
 
     outgroup_path = os.path.join("/beegfs/projects/hillerlab/genome/gbdb-HL/", outgroup_genome,
