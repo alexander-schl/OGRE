@@ -200,7 +200,7 @@ def main():
         species = col.replace("_indel_presence", "")
         coord_col = f"{species}_viral_alignment_coords"
 
-        blacklist_file = outdir / f"{species}.blacklist.tsv"
+        blacklist_file = outdir / f"{species}_blacklist.tsv"
 
         loci = []
 
