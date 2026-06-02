@@ -1275,14 +1275,13 @@ def get_chrom_sizes(query_species_list):
 
 def check_overlap(locus, blacklist, fraction, flanking_distance=0):
     """
-    Check if locus is covered >=fraction by any blacklisted locus,
-    or if it covers >=fraction of any blacklisted locus.
+    Check if >=fraction of the query locus is covered by any blacklisted locus.
 
     Args:
         locus (str): Locus to be checked in the format chrom:start-end
-        blacklist (list): List of blacklisted locus
-        fraction (float): Fraction of blacklisted locus coverage
-        flanking_distance (int): Number of flanking bases (on each side) to consider when caluculation overlap of outgroup loci.
+        blacklist (list): List of blacklisted loci
+        fraction (float): Minimum fraction of the query locus that must be covered
+        flanking_distance (int): Number of flanking bases (on each side) to add to the query locus before checking overlap
 
     Returns: Boolean (True -> blacklisted)
 
@@ -1325,12 +1324,18 @@ def check_overlap(locus, blacklist, fraction, flanking_distance=0):
     logger.info(f"locus_len:{locus_len}")
     logger.info(f"bl_lengths:{bl_lengths}")
 
-    # Condition: reciprocal overlap — >=fraction of locus AND >=fraction of blacklist entry
+    # Condition: query-only fraction — >=fraction of the query locus must be covered
+    # (blacklist entry size is irrelevant; entries grow through merging across iterations)
     if fraction == 0:
-        cond = (overlap_len / locus_len > fraction) & (overlap_len / bl_lengths > fraction)
+        cond = overlap_len / locus_len > fraction
     else:
-        cond = (overlap_len / locus_len >= fraction) & (overlap_len / bl_lengths >= fraction)
-    # old non-reciprocal: either side covered sufficed
+        cond = overlap_len / locus_len >= fraction
+    # old reciprocal AND: both query and blacklist entry had to be covered
+    # if fraction == 0:
+    #     cond = (overlap_len / locus_len > fraction) & (overlap_len / bl_lengths > fraction)
+    # else:
+    #     cond = (overlap_len / locus_len >= fraction) & (overlap_len / bl_lengths >= fraction)
+    # old non-reciprocal OR: either side covered sufficed
     # if fraction == 0:
     #     cond = (overlap_len / locus_len > fraction) | (overlap_len / bl_lengths > fraction)
     # else:
