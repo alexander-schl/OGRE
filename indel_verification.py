@@ -1341,6 +1341,21 @@ def check_overlap(locus, blacklist, fraction, flanking_distance=0):
     # else:
     #     cond = (overlap_len / locus_len >= fraction) | (overlap_len / bl_lengths >= fraction)
     logger.warning(f"cond:{cond}")
+
+    if cond.any():
+        query_str = f"{chrom}:{start}-{end}"
+        for idx in df[cond].index:
+            bl_chrom = df.at[idx, "chrom"]
+            bl_start = df.at[idx, "start"]
+            bl_end = df.at[idx, "end"]
+            ov = int(overlap_len.at[idx])
+            frac = ov / locus_len
+            logger.info(
+                f"Blacklist hit: query={query_str} overlapped by "
+                f"blacklist={bl_chrom}:{bl_start}-{bl_end}  "
+                f"overlap={ov}bp ({frac:.1%} of query)"
+            )
+
     return cond.any()
 
 
