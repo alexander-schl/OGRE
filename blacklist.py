@@ -214,10 +214,12 @@ def main():
 
                     parts = line.strip().split("\t")
 
-                    if len(parts) < 3:
+                    if len(parts) < 2:
                         continue
 
-                    og, refs, coords = parts
+                    og = parts[0]
+                    refs = parts[1] if len(parts) >= 2 else ""
+                    coords = parts[2] if len(parts) >= 3 else ""
 
                     chrom, start, end = split_coord(og)
 
@@ -238,7 +240,7 @@ def main():
                         f"ingroup={','.join(sorted(coord_dict.get(species, set())))}"
                     )
 
-            logger.info(f"{species}: loaded {n_existing} existing blacklist entries")
+            logger.info(f"{species}: loaded {n_existing} existing blacklist entries from {blacklist_file}")
 
         # Evidence from TSV
         n_tsv = 0
