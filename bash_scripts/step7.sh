@@ -1,6 +1,6 @@
 bat_list="vesper_bats.list"
 outgroup="HLrhiFer5"
-query_bat_list="/projects/project-aschleiter/viruses/bats/vesper_bats.list"
+query_bat_list="./vesper_bats.list"
 flank_size=50
 para_q="day"
 para_job_suffix="_indel_verification"
@@ -27,11 +27,12 @@ if [ ! -e "${bat}/${bat}${para_job_suffix}.time" ]; then
     exit 1
 fi
 
-head -n 1 $(ls ${bat}/indel_search/*.tsv.out | head -n 1) > ${bat}/${bat}_evidence.txt
+# sed ensures newline
+head -n 1 $(ls ${bat}/indel_search/*.tsv.out | head -n 1) | sed -e '$a\' > ${bat}/${bat}_evidence.txt
 for file in ${bat}/indel_search/*.tsv.out; do tail -n +2 "$file"; done >> ${bat}/${bat}_evidence.txt
 
 python /projects/project-aschleiter/src/ogre/update_evalues.py -i ./${bat}/${bat}_evidence.txt
 
-python /projects/project-aschleiter/src/ogre/blacklist.py -i ${bat}/${bat}_evidence.updated.txt --overlapped ${bat}/indel_search/${outgroup}_sites_part_\\*tsv.out.removed_loci -o blacklists -r ${bat} > ${bat}/joblist_blacklisting_${bat}.txt
+python /projects/project-aschleiter/src/ogre/blacklist.py -i ${bat}/${bat}_evidence.updated.txt --overlapped ${bat}/indel_search/${outgroup}_sites_part_\\*tsv.out.removed_loci -o blacklists -r ${bat} --verbose
 
 }; done < ${bat_list}
