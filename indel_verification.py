@@ -15,7 +15,7 @@ import math
 import re
 import pickle
 
-MATRIX = "/projects/project-aschleiter/src/master_scripts/substitution_matrix.txt"
+MATRIX = "/projects/project-aschleiter/src/ogre/substitution_matrix.txt"
 
 # Set up logging
 logger = logging.getLogger(__name__)
@@ -142,7 +142,7 @@ def get_seq(genome, chr, start, end, strand, description):
         seq_record : SeqRecord
             Biopython SeqRecord object
         """
-    # genome = "NC_081840:17765171-17765943"
+    
     command = f"twoBitToFa {genome} -seq={chr} -start={start} -end={end} stdout"
     # logger.debug(command)
 
@@ -177,32 +177,6 @@ def get_seq(genome, chr, start, end, strand, description):
     # seq_record = SeqRecord(seq, id=f"{os.path.basename(genome).split('.')[0]}_{result[0][1:]}", description=description)
     return seq_record
 
-
-def make_subseq_record(
-    sub_seq,
-    genome_path,
-    chr_name,
-    start_ext,
-    seq_start,
-    seq_end,
-    description="upstream"
-):
-    """
-    Create SeqRecord using actual genomic coordinates derived from slicing.
-    """
-
-    #genome_name = os.path.basename(genome_path).split(".")[0]
-
-    genomic_start = start_ext + seq_start
-    genomic_end   = start_ext + seq_end
-
-    seq_id = f"{chr_name}:{genomic_start}-{genomic_end}"
-
-    return SeqRecord(
-        Seq(str(sub_seq)),
-        id=seq_id,
-        description=description
-    )
 
 def align_with_parasail(s1, s2, align_viral_region=False):
     """
@@ -317,36 +291,6 @@ def get_viral_coords(coords_middle, aln_start, aln_end, query_strand):
         viral_end = end - aln_start
     viral_coords_string = f"{chrom}:{viral_start}-{viral_end}"
     return viral_coords_string
-
-
-def move_coords(chr, start, end, strand, extension_size, end_of_chrom):
-    """
-    Extends a region upstream depending on strand.
-    Keeps original region intact and enlarges search space.
-
-    Parameters
-    ----------
-    start, end : int
-        Original coordinates
-    strand : str
-        '+' or '-'
-    extension_size : int
-        Total upstream extension
-    end_of_chrom : int
-        Chromosome length
-    """
-
-    start = int(start)
-    end = int(end)
-
-    if strand == "+":
-        start_new = max(0, start - extension_size)
-        end_new = end  # anchor end
-    else:
-        start_new = start  # anchor start
-        end_new = min(end_of_chrom, end + extension_size)
-
-    return chr, start_new, end_new
 
 
 def _load_chain_file(chain_file_path):
@@ -754,20 +698,48 @@ def align_chain_flanks(
 
 def align_flanks_and_insertion(header, line, outgroup_name, outgroup_path, reference, flanking_distance,
                                reference_loci_region_dict, chrom_sizes_dict, extension_range, flanking_score, outgroup_increase):
-    """
+    """Align flanking sequences and insertion sequences for all query taxa at a single EVE locus.
+
+    For each query taxon, extracts upstream/downstream flanks and the middle (insertion)
+    sequence, scores the flanks against the outgroup via chain-based alignment, and aligns
+    the insertion against the reference EVE sequence using parasail. If a taxon's flank
+    scores fall below `flanking_score`, the middle window is extended by `extension_range`
+    before re-alignment. The outgroup is processed separately and appended to the result.
+
+    Returns None if the reference coordinate field is missing or the insertion exceeds 100 kb.
 
     Args:
-        header:
-        line:
-        outgroup_name:
-        outgroup_path:
-        reference:
-        flanking_distance:
-        reference_loci_region_dict:
-        chrom_sizes_dict:
+        header: Tab-separated header line; columns 6+ are query taxon names.
+        line: Tab-separated data line matching `header`; columns 6+ hold query coordinates
+            in "chr,start,end,strand[,chain_id]" format.
+        outgroup_name: Name of the outgroup taxon.
+        outgroup_path: Path to the outgroup 2bit genome file.
+        reference: Name of the reference taxon; its insertion coordinates are resolved
+            via `reference_loci_region_dict`.
+        flanking_distance: Base-pair length of the upstream/downstream flank windows.
+        reference_loci_region_dict: Maps reference genome coordinates to actual viral
+            region coordinates (e.g. "chr:start-end" -> "chr:start-end").
+        chrom_sizes_dict: Nested dict of {taxon: {chrom: size}} used to clamp extended
+            sequence windows to chromosome boundaries.
+        extension_range: Extra bp added to the middle window on each side when a flank
+            score is below `flanking_score`.
+        flanking_score: Minimum acceptable flank alignment score (0–1); taxa below this
+            threshold have their middle window extended.
+        outgroup_increase: Bp by which the outgroup window was already expanded in step 2
+            of OGRE; shifts the flank boundary coordinates inward accordingly.
 
     Returns:
-
+        Dict mapping each taxon name (and the outgroup) to a sub-dict with alignment
+        scores and coordinates:
+            - score_upstream / score_downstream: flank alignment scores (float 0–1).
+            - score_middle: parasail alignment score of the insertion vs. reference EVE.
+            - viral_alignment_coords: refined genomic coords of the best viral alignment.
+            - middle_coords / flankup_coords / flankdown_coords: coordinate strings of
+              the windows used.
+            - query_seq_middle / query_seq_middle_extended: SeqRecord of the (extended)
+              insertion window, or None.
+        Returns None if the reference coordinate field is absent or the locus exceeds
+        100 kb.
     """
     line = line.split("\t")
     header = header.split("\t")
@@ -1531,12 +1503,6 @@ def main():
     reclassify_lqtd = args.reclassify_lqtd
     outgroup_increase= int(args.outgroup_increase)
     
-
-    # read tree for test
-    # x, y = get_evol_distance_threshold_recuction("HLmyoMyo6", "HLmyoDau2", insertion_score_upper, insertion_score_lower,
-    #                                             tree_path)
-    # print(x, y)
-    # sys.exit(0)
 
     # Create .log filename based on output file
     log_file = f"{args.output}.log"
