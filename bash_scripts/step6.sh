@@ -3,7 +3,7 @@ set -euo pipefail
 
 bat_list="vesper_bats.list"
 outgroup="HLrhiFer5"
-query_bat_list="/projects/project-aschleiter/viruses/bats/vesper_bats.list"
+query_bat_list="vesper_bats.list"
 sites_per_file=5
 
 while IFS= read -r bat; do

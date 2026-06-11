@@ -1,6 +1,6 @@
 bat_list="vesper_bats.list"
 outgroup="HLrhiFer5"
-query_bat_list="./vesper_bats.list"
+query_bat_list="vesper_bats.list"
 flank_size=50
 para_q="day"
 para_job_suffix="_indel_verification"

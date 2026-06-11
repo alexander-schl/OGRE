@@ -1,7 +1,7 @@
 bat_list="vesper_bats.list"
 outgroup="HLrhiFer5"
 queries="Vesper"
-query_bat_list="/projects/project-aschleiter/viruses/bats/vesper_bats.list"
+query_bat_list="vesper_bats.list"
 
 while IFS= read -r bat; do
   {
