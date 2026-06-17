@@ -1291,10 +1291,10 @@ def check_overlap(locus, blacklist, fraction, flanking_distance=0):
 
     bl_lengths = df["end"] - df["start"] + 1
 
-    logger.info(f"df:{df}")
-    logger.info(f"overlap_len:{overlap_len}")
-    logger.info(f"locus_len:{locus_len}")
-    logger.info(f"bl_lengths:{bl_lengths}")
+    #logger.debug(f"df:{df}")
+    logger.debug(f"overlap_len:{overlap_len}")
+    logger.debug(f"locus_len:{locus_len}")
+    logger.debug(f"bl_lengths:{bl_lengths}")
 
     # Condition: query-only fraction — >=fraction of the query locus must be covered
     # (blacklist entry size is irrelevant; entries grow through merging across iterations)
@@ -1312,7 +1312,7 @@ def check_overlap(locus, blacklist, fraction, flanking_distance=0):
     #     cond = (overlap_len / locus_len > fraction) | (overlap_len / bl_lengths > fraction)
     # else:
     #     cond = (overlap_len / locus_len >= fraction) | (overlap_len / bl_lengths >= fraction)
-    logger.warning(f"cond:{cond}")
+    logger.debug(f"cond:{cond}")
 
     if cond.any():
         query_str = f"{chrom}:{start}-{end}"
