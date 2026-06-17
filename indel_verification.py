@@ -1509,6 +1509,8 @@ def main():
     # Set up logger *after* parsing args
     setup_logger(log_file, verbose=args.verbose)
 
+    logger.info(f"Starting indel verification for {input_file}")
+
     with open(input_file) as file:
         lines = file.read().splitlines()
         lines = [l.strip() for l in lines]
