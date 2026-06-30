@@ -17,7 +17,7 @@ while IFS= read -r bat; do
                         echo python /projects/project-aschleiter/src/ogre/find_best_chain_and_indel_coordinates.py \
                              -i "$passed" \
                              -o "${bat}/all_virusregions_${bat}_in_${outgroup}_vs${queries}/${base_passed}_${bat}_in_${outgroup}_vs${inner_bat}.tsv" \
-                             -c "/projects/project-aschleiter/viruses/bats/chains/${outgroup}_to_bat_chains/${inner_bat}.100k.chain"
+                             -c "/projects/hillerlab/genome/gbdb-HL/${outgroup}/lastz/vs_${inner_bat}/axtChain/${outgroup}.${inner_bat}.allfilled.chain.gz"
                         }
                 done
         }

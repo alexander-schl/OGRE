@@ -10,7 +10,7 @@ while IFS= read -r bat; do
       "$bat/virus_vs${outgroup}_forward/virusregions_"
 
     for i in "$bat/virus_vs${outgroup}_forward"/virusregions_*; do
-      echo "python /projects/project-aschleiter/src/ogre/find_best_chain_and_indel_coordinates.py -i $i -o ${i}.tsv -c /projects/project-aschleiter/viruses/bats/chains/bat_to_${outgroup}_chains/${bat}.100k.chain.swapped --outgroup_increase 50"
+      echo "python /projects/project-aschleiter/src/ogre/find_best_chain_and_indel_coordinates.py -i $i -o ${i}.tsv -c /projects/hillerlab/genome/gbdb-HL/${bat}/lastz/vs_${outgroup}/axtChain/${bat}.${outgroup}.allfilled.chain.gz --outgroup_increase 50"
     done > "$bat/joblist_virus_vs${outgroup}_forward.txt"
 
     if [[ ! -s "$bat/joblist_virus_vs${outgroup}_forward.txt" ]]; then

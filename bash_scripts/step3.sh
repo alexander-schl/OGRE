@@ -11,7 +11,7 @@ while IFS= read -r bat; do
     mkdir -p "$bat/virus_vs${outgroup}_reverse"
     
     for i in "$bat/virus_vs${outgroup}_forward"/virusregions_*.tsv.bed; do
-      echo "python /projects/project-aschleiter/src/ogre/find_best_chain_and_indel_coordinates.py -i $i -o $bat/virus_vs${outgroup}_reverse/${i##*/}.tsv -c /projects/project-aschleiter/viruses/bats/chains/${outgroup}_to_bat_chains/${bat}.100k.chain"
+      echo "python /projects/project-aschleiter/src/ogre/find_best_chain_and_indel_coordinates.py -i $i -o $bat/virus_vs${outgroup}_reverse/${i##*/}.tsv -c /projects/hillerlab/genome/gbdb-HL/${outgroup}/lastz/vs_${bat}/axtChain/${outgroup}.${bat}.allfilled.chain.gz"
     done > "$bat/joblist_virus_vs${outgroup}_reverse.txt"
 
     if [[ ! -s "$bat/joblist_virus_vs${outgroup}_reverse.txt" ]]; then
