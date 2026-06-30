@@ -230,8 +230,13 @@ def get_query_coordinates(chains_keys, chains_dict, eve_start, eve_end, flanking
             inferred_end += 1
 
         # BED output: start is 0-based inclusive, end is exclusive
-        bed_start = inferred_start
-        bed_end = inferred_end + 1
+        # if + strand
+        if query_strand == "+":
+            bed_start = inferred_start
+            bed_end = inferred_end + 1
+        else:
+            bed_start = inferred_start -1
+            bed_end = inferred_end
 
         # increae outgroup coord window to catch close EVEs with slightly different outgroupp coords because of chains
         if outgroup_increase:

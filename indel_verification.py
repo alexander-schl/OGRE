@@ -1543,8 +1543,10 @@ def main():
 
             # remove blacklisted loci
             for line in lines[1:]:
-                outgroup_locus = line.split("\t")[0]
-                blacklisted_outgroup = check_overlap(outgroup_locus, blacklisted_coordinates_outgroup, fraction,
+                fields = line.split("\t")
+                outgroup_locus = fields[0]  # identifier for output only
+                outgroup_coords = f"{fields[1]}:{fields[2]}-{fields[3]}"
+                blacklisted_outgroup = check_overlap(outgroup_coords, blacklisted_coordinates_outgroup, fraction,
                                                      flanking_distance)
 
                 # outgroup overlap alone is sufficient to filter

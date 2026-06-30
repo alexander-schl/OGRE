@@ -161,6 +161,22 @@
             ]
         },
         {
+            "name": "Test prepare sites",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "/projects/project-aschleiter/src/ogre/prepare_customalgo_sites.py",
+            "console": "integratedTerminal",
+            "cwd": "/projects/project-aschleiter/viruses/analysis/test_prepare_sites",
+            "args": [
+                "-p",
+                "HLmyoCal2/HLrhiFer5_sites.tsv",
+                "-q",
+                "HLrhiFer5",
+                "-o",
+                "50"
+            ]
+        },
+        {
             "name": "Indel verification HLmyoCal2 with blacklsit",
             "type": "debugpy",
             "request": "launch",

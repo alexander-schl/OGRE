@@ -144,7 +144,13 @@ def main():
             for line in lines[1:]:
                 start, end = line[0].split("$")[0].split(":")[1].split("-")
                 site = line[0].split("(")[0].split("$")[0]
-                sites_dict[site]["gene"] = site
+                chrom, coords = site.split(":")
+                s, e = coords.split("-")
+                s = int(s)
+                e = int(e)
+                s+=1 # increase start coord for display purposes in browser
+                non_bed_format_site = f"{chrom}:{s}-{e}"
+                sites_dict[site]["gene"] = non_bed_format_site
                 sites_dict[site]["chr"] = line[3]
                 sites_dict[site]["start"] = start
                 sites_dict[site]["end"] = end
@@ -169,7 +175,7 @@ def main():
         output_lines.append(line)
 
     with open(output_path, "w") as file:
-        file.write(f"gene\tchr\tstart\tend\ttop_evalue\tvirus{bat_header}\n")
+        file.write(f"site\tchr\tstart\tend\ttop_evalue\tvirus{bat_header}\n")
         for line in output_lines:
             file.write(f"{line}\n")
 
