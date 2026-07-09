@@ -390,39 +390,19 @@ def map_insertions(tree, taxa_insertions, insertions_loci, mode="strict"):
     return node_insertion_map, logging_results
 
 
-def label_tree(tree, node_insertion_map, insertions_flag, output_file, eve_per_time=True):
-    # Label nodes
-    insertion_label_strings = []
+def label_tree(tree, node_insertion_map, eve_per_time=True):
     for node in tree.traverse():
         insertions = node_insertion_map.get(node.name, [])
         if insertions:
-            insertion_string = ','.join(f"{loc}({share})" for loc, share in insertions[:10])
-            if insertions_flag:
-                insertion_label_strings.append(f"{node.name}\t{insertion_string}")
+            insertions_fractions = round(float(sum(share for _loc, share in insertions)), 2)
+            if eve_per_time:
+                eve_scale = insertions_fractions / float(node.dist)
+                node.name += f"_{insertions_fractions}_EVEs_{round(eve_scale, 2)}_EVEs/My"
             else:
-                insertions_fractions = round(float(sum(share for _loc, share in insertions)), 2)
-                if eve_per_time:
-                    eve_scale = insertions_fractions / float(node.dist)
-                    node.name += f"_{insertions_fractions}_EVEs_{round(eve_scale, 2)}_EVEs/My"
-                    #node.name += f" {insertions_fractions} EVEs~ {round(eve_scale, 2)} EVEs/My"
-                    #node.name = f"'{node.name}'"
-                else:
-                    node.name += f"_{insertions_fractions}_EVEs"
+                node.name += f"_{insertions_fractions}_EVEs"
         else:
             if "Node_" in node.name:
                 node.name = ""
-
-    if insertions_flag:
-        with open("/projects/project-aschleiter/viruses/bats/tree/itol_label.txt") as file:
-        #with open("/home/aschleiter/master/mapped_to_tree/itol_label.txt") as file:
-            label_lines = file.read().splitlines()
-
-        with open(f"{output_file}_label.txt", "w") as file:
-            for l in label_lines:
-                file.write(f"{l}\n")
-            for i in insertion_label_strings:
-                file.write(f"{i}\n")
-
     return tree
 
 def main():
@@ -451,10 +431,10 @@ def main():
     )
 
     parser.add_argument(
-        "-s","--summary",
+        "-s", "--summary",
         type=str,
         required=False,
-        help="The path of the summary file."
+        help="The path of the verbose summary file. Defaults to <output>.verbose_summary."
     )
 
     parser.add_argument(
@@ -484,12 +464,6 @@ def main():
     )
 
     parser.add_argument(
-        "--insertions",
-        action='store_true',
-        help="Maps the indices of the insertions to the tree. If omitted, just their number gets mapped."
-    )
-
-    parser.add_argument(
         "--evalue",
         type=float,
         required=False,
@@ -504,16 +478,12 @@ def main():
     input_string = args.input
     tree_file = args.tree
     output_file = args.output
-    insertions_flag = args.insertions
-    summary_file = args.summary
+    verbose_summary_file = args.summary or f"{output_file}.verbose_summary"
     short_summary_file = args.short_summary or f"{output_file}.short_summary"
     evalue = args.evalue
 
     # Create .log filename based on output file
     log_file = f"{args.output}.log"
-
-    if not summary_file:
-        summary_file = f"{output_file}.summary"
 
     # Set up logger *after* parsing args
     setup_logger(log_file, verbose=args.verbose)
@@ -530,9 +500,9 @@ def main():
 
     logger.info(f"Input files are: {input_files}")
 
-    # delete summary file from previous run
-    if os.path.isfile(summary_file):
-        os.remove(summary_file)
+    # delete verbose summary file from previous run
+    if os.path.isfile(verbose_summary_file):
+        os.remove(verbose_summary_file)
 
     json_summary_list = []
 
@@ -551,9 +521,9 @@ def main():
 
         list_of_node_insertion_maps.append(node_insertion_map)
 
-        # create summary file that has one line per input_file and all nodes and insertions that were added
+        # create verbose summary file that has one line per input_file and all nodes and insertions that were added
         json_dict = dict()
-        with open(summary_file, "a") as file:
+        with open(verbose_summary_file, "a") as file:
             nodes = []
             all_insertions = []
             all_insertions_fractions = []
@@ -578,7 +548,7 @@ def main():
             file.write(line)
         json_summary_list.append(json_dict)
 
-    with open(f"{summary_file}.json", "w") as f:
+    with open(f"{output_file}.summary.json", "w") as f:
         json.dump(json_summary_list, f, indent=4)
 
         # sum node values for all input files
@@ -594,20 +564,25 @@ def main():
 
     with open(short_summary_file, "w") as file:
         for node in tree.traverse():
-            eve_count = round(sum(share for _loc, share in final_node_insertion_map.get(node.name, [])), 2)
+            eve_count = round(float(sum(share for _loc, share in final_node_insertion_map.get(node.name, []))), 2)
             if eve_count > 0:
                 file.write(f"{node.name}\t{eve_count}\n")
 
-    labeled_tree = label_tree(tree, final_node_insertion_map, insertions_flag, output_file)
+    long_summary_file = f"{output_file}.long_summary"
+    with open(long_summary_file, "w") as file:
+        for node in tree.traverse():
+            entries = final_node_insertion_map.get(node.name, [])
+            if not entries:
+                continue
+            eve_count = round(float(sum(share for _loc, share in entries)), 2)
+            eve_rate = round(eve_count / float(node.dist), 2) if node.dist else None
+            eve_names = ",".join(f"{loc}_{round(float(share), 2)}" for loc, share in entries)
+            file.write(f"{node.name}\t{eve_count}\t{eve_rate}\t{eve_names}\n")
+
+    labeled_tree = label_tree(tree, final_node_insertion_map)
 
     with open(output_file, "w") as file:
         file.write(labeled_tree.write(format=1))
-
-    nodes_file = f"{output_file}.summary.nodes"
-    with open(nodes_file, "w") as file:
-        for node in tree.traverse():
-            loci = [loc for loc, _share in final_node_insertion_map.get(node.name, [])]
-            file.write(f"{node.name}\t{','.join(loci)}\n")
 
     total_mapped = round(sum(share for loci in final_node_insertion_map.values() for _loc, share in loci))
     logger.info(f"Total EVEs mapped to tree: {total_mapped}")
