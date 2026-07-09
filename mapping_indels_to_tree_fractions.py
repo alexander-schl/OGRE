@@ -3,6 +3,7 @@ import logging
 import glob
 import os
 import json
+from fractions import Fraction
 
 from ete3 import TreeStyle, NodeStyle
 from ete3 import Tree
@@ -376,7 +377,7 @@ def map_insertions(tree, taxa_insertions, insertions_loci, mode="strict"):
         # ============================================================
         # ---------------------- ASSIGNMENT --------------------------
         # ============================================================
-        share = round(1.0 / len(mrcas), 3)
+        share = Fraction(1, len(mrcas))
         for mrca_node in mrcas:
             node_insertion_map[mrca_node.name].append(
                 (insertions_loci[i], share)
@@ -399,10 +400,7 @@ def label_tree(tree, node_insertion_map, insertions_flag, output_file, eve_per_t
             if insertions_flag:
                 insertion_label_strings.append(f"{node.name}\t{insertion_string}")
             else:
-                insertions_fractions = 0
-                for loc, share in insertions:
-                    insertions_fractions += float(share)
-                insertions_fractions = round(insertions_fractions, 2)
+                insertions_fractions = round(float(sum(share for _loc, share in insertions)), 2)
                 if eve_per_time:
                     eve_scale = insertions_fractions / float(node.dist)
                     node.name += f"_{insertions_fractions}_EVEs_{round(eve_scale, 2)}_EVEs/My"
@@ -460,6 +458,13 @@ def main():
     )
 
     parser.add_argument(
+        "--short_summary",
+        type=str,
+        required=False,
+        help="The path of the short summary file (node name + EVE count). Defaults to <output>.short_summary."
+    )
+
+    parser.add_argument(
         "--mode",
         choices=["strict", "medium", "loose"],
         default="strict",
@@ -501,6 +506,7 @@ def main():
     output_file = args.output
     insertions_flag = args.insertions
     summary_file = args.summary
+    short_summary_file = args.short_summary or f"{output_file}.short_summary"
     evalue = args.evalue
 
     # Create .log filename based on output file
@@ -540,11 +546,7 @@ def main():
 
         logger.info(f"In iteration {i} using input file {input_file} these indels were mapped to the tree:")
         for node in node_insertion_map:
-            insertions = node_insertion_map[node]
-            insertions_fractions = 0
-            for loc, share in insertions:
-                insertions_fractions += float(share)
-            insertions_fractions = round(insertions_fractions, 2)
+            insertions_fractions = round(float(sum(share for _loc, share in node_insertion_map[node])), 2)
             logger.info(f"{node}: {insertions_fractions}")
 
         list_of_node_insertion_maps.append(node_insertion_map)
@@ -561,10 +563,10 @@ def main():
                 insertions = [insertion[0] for insertion in node_insertion_map[node]]
                 insertions_str = ",".join(insertions)
                 all_insertions.append(insertions_str)
-                insertions_fractions = [round(insertion[1], 2) for insertion in node_insertion_map[node]]
-                insertions_fractions_str = ",".join([str(x) for x in insertions_fractions])
+                raw_fractions = [insertion[1] for insertion in node_insertion_map[node]]
+                insertions_fractions_str = ",".join([str(round(float(f), 2)) for f in raw_fractions])
                 all_insertions_fractions.append(insertions_fractions_str)
-                all_insertions_sums.append(str(round(sum(insertions_fractions),2)))
+                all_insertions_sums.append(str(round(float(sum(raw_fractions)), 2)))
             line = f"{input_file}\t{";".join(nodes)}\t{";".join(all_insertions_sums)}\t{";".join(all_insertions)}\t{";".join(all_insertions_fractions)}\n"
             json_dict["input_file"] = input_file
             json_dict["nodes"] = dict()
@@ -589,6 +591,12 @@ def main():
             else:
                 # add all mapped indels
                 final_node_insertion_map[node] += node_insertion_map[node]
+
+    with open(short_summary_file, "w") as file:
+        for node in tree.traverse():
+            eve_count = round(sum(share for _loc, share in final_node_insertion_map.get(node.name, [])), 2)
+            if eve_count > 0:
+                file.write(f"{node.name}\t{eve_count}\n")
 
     labeled_tree = label_tree(tree, final_node_insertion_map, insertions_flag, output_file)
 

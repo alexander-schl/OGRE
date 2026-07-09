@@ -58,6 +58,25 @@
             ]
         },
         {
+            "name": "Test find coords",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "/projects/project-aschleiter/src/ogre/find_best_chain_and_indel_coordinates.py",
+            "console": "integratedTerminal",
+            "cwd": "/projects/project-aschleiter/viruses/analysis/test_find_coords",
+            "args": [
+                "-i",
+                "input.bed",
+                "-o",
+                "input.bed.tsv",
+                "-c",
+                "/projects/project-aschleiter/viruses/bats/chains/HLrhiFer5_to_bat_chains/HLmyoMyo6.100k.chain",
+                "--outgroup_increase",
+                "50"
+
+            ]
+        },
+        {
             "name": "Test stitching flank",
             "type": "debugpy",
             "request": "launch",
