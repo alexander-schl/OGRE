@@ -353,7 +353,7 @@ def main():
     parser.add_argument(
         "-s", "--chain_score",
         type=int,
-        default=100000,
+        default=1000000,
         help="The minimum chain score to consider the chain when identifying orthology. Default is 100000."
     )
 
