@@ -243,7 +243,7 @@ def map_insertions(tree, taxa_insertions, insertions_loci, mode="strict"):
                 f"ignored_absent={sorted(ignored_absent_taxa)}"
             )
 
-            expanded = len(positive_taxa) > 1
+            expanded = not (len(positive_taxa) == 1 and len(absent_taxa) <= 1)
             while expanded:
                 expanded = False
                 parent = current_mrca.up
