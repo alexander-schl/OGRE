@@ -35,17 +35,6 @@ def main():
             chrom = l[4]
             hit_id = l[0]
 
-            # # aligned_start
-            # if l[6] != "None":
-            #     start = l[6]
-            # else:
-            #     start = l[8]
-            #
-            # # missing
-            # if l[7] != "None":
-            #     end = l[7]
-            # else:
-            #     end = l[9]
             start = l[-2]
             end = l[-1]
             file.write(f"{chrom}\t{start}\t{end}\t{hit_id}\n")

@@ -45,50 +45,6 @@ def apply_node_styles(tree):
         node.set_style(nstyle)
 
 
-# Function to map insertions to MRCA nodes and add insertion labels
-# def map_insertions(tree, taxa_insertions):
-#     # Assign names to unnamed internal nodes
-#     unnamed_node_counter = 1
-#     for node in tree.traverse():
-#         if not node.name:
-#             node.name = f"Node_{unnamed_node_counter}"
-#             unnamed_node_counter += 1
-#
-#     # A dictionary to count insertions at each node
-#     # node_insertion_count = {node.name: [] for node in tree.traverse()}
-#     node_insertion_count = {node.name: 0 for node in tree.traverse()}
-#     # print(taxa_insertions.values())
-#
-#     num_insertions = len(next(iter(taxa_insertions.values())))  # Total number of insertions
-#     results = []
-#
-#     # Loop through each insertion index
-#     for i in range(num_insertions):
-#         # Find taxa where this insertion is present
-#         taxa_with_insertion = [
-#             taxon for taxon, presence_list in taxa_insertions.items() if presence_list[i] == 1
-#         ]
-#         if len(taxa_with_insertion) == 1:
-#             #print(taxa_with_insertion)
-#             continue
-#
-#         if taxa_with_insertion:  # If any taxa have this insertion
-#             mrca = tree.get_common_ancestor(taxa_with_insertion)
-#             # if mrca.name == "Node_1":
-#             #    print(taxa_with_insertion)
-#             # node_insertion_count[mrca.name].append(i)  # Increment insertion count for the MRCA node
-#             node_insertion_count[mrca.name] += 1
-#             results.append((i, taxa_with_insertion, mrca.name))
-#             # print(f"Insertion {i}: MRCA for taxa {taxa_with_insertion} is at node {mrca.name}")
-#
-#     # Annotate nodes with their insertion counts
-#     for node in tree.traverse():
-#         if node_insertion_count[node.name] > 0:
-#             # if len(node_insertion_count[node.name]) > 0:
-#             label = f"{node.name}\nInsertions: {node_insertion_count[node.name]}"
-#             node.add_face(TextFace(label, fsize=10, fgcolor="blue"), column=0, position="branch-top")
-#
-#     return results
 def prepare_insertions(input_file, evalue):
     with open(input_file) as file:
         lines = file.read().splitlines()
@@ -202,7 +158,7 @@ def map_insertions(tree, taxa_insertions, insertions_loci, mode="strict"):
 
             # Resolve the root-MRCA case before computing leaves_under_mrca.
             # ETE3 returns the root when get_common_ancestor is called with a
-            # single taxon; if we computed leaves_under_mrca from the root first,
+            # single taxon; if we computeed leaves_under_mrca from the root first,
             # ignored_absent_taxa would incorrectly contain ALL absent taxa.
             if current_mrca == root:
                 if len(positive_taxa) == 1:

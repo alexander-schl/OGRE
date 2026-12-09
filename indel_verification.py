@@ -15,7 +15,7 @@ import math
 import re
 import pickle
 
-MATRIX = "/projects/project-aschleiter/src/ogre/substitution_matrix.txt"
+MATRIX = Path(__file__).resolve().parent / "substitution_matrix.txt"
 
 # Set up logging
 logger = logging.getLogger(__name__)
@@ -144,9 +144,7 @@ def get_seq(genome, chr, start, end, strand, description):
         """
     
     command = f"twoBitToFa {genome} -seq={chr} -start={start} -end={end} stdout"
-    # logger.debug(command)
 
-    # command = f"twoBitToFa /beegfs/projects/hillerlab/genome/gbdb-HL/HLmyoDau2/HLmyoDau2.2bit -seq=NC_081840 -start=17765171 -end=17765943 stdout"
     result = subprocess.run(command, shell=True, capture_output=True, text=True)
     result = result.stdout.splitlines()
     if result:
@@ -154,9 +152,7 @@ def get_seq(genome, chr, start, end, strand, description):
             #seq = Seq("".join(result[1:]).upper().replace("N", ""))
             seq = Seq("".join(result[1:]).upper())
         else:
-            #seq = Seq.reverse_complement(Seq("".join(result[1:])).upper().replace("N", ""))
             seq = Seq.reverse_complement(Seq("".join(result[1:])).upper())
-            # seq = Seq("".join(result[1:]).upper())
     else:
         seq = Seq("")
 
@@ -776,27 +772,8 @@ def align_flanks_and_insertion(header, line, outgroup_name, outgroup_path, refer
     outgroup_chr = line[1]
 
 
-    # if outgroup_upstream_coord - flanking_distance > 0:
-    #     outgroup_upstream_coord_ext = outgroup_upstream_coord - flanking_distance
-    # else:
-    #     outgroup_upstream_coord_ext = 0
-
-    # if outgroup_downstream_coord + flanking_distance < int(chrom_sizes_dict[outgroup_name][outgroup_chr]):
-    #     outgroup_downstream_coord_ext = outgroup_downstream_coord + flanking_distance
-    # else:
-    #     outgroup_downstream_coord_ext = int(chrom_sizes_dict[outgroup_name][outgroup_chr])
-
-
-    # outgroup_seq_upstream = get_seq(outgroup_path, outgroup_chr, outgroup_upstream_coord_ext,
-    #                                outgroup_upstream_coord, "+",
-    #                                "upstream")
     outgroup_seq_middle = get_seq(outgroup_path, outgroup_chr, outgroup_upstream_coord, outgroup_downstream_coord, "+",
                                   "middle")
-    # outgroup_seq_downstream = get_seq(outgroup_path, outgroup_chr, outgroup_downstream_coord,
-    #                                  outgroup_downstream_coord_ext
-    #                                  ,
-    #                                  "+", "downstream")
-
     query_seqs_upstream = []
     query_seqs_upstream_coords = []
     query_seqs_middle = []
@@ -866,7 +843,7 @@ def align_flanks_and_insertion(header, line, outgroup_name, outgroup_path, refer
             query_seqs_downstream.append(SeqRecord(Seq(""), id=f"{query_taxa[i]}", description="downstream"))
 
 
-    # --- Chain-based flank comparison (upstream and downstream) ---
+    # Chain-based flank comparison (upstream and downstream)
     align_chain_flanks(
         query_taxa,
         query_taxa_dict,
@@ -881,7 +858,6 @@ def align_flanks_and_insertion(header, line, outgroup_name, outgroup_path, refer
     )
 
     # extend middle seq if flanks don't meet threshold
-    #extension_range = 100000
     for i in range(len(query_taxa)):
         if query_taxa_dict[query_taxa[i]].get("flank_failed", False):
             query_taxa_dict[query_taxa[i]]["query_seq_middle_extended"] = None
@@ -1302,16 +1278,7 @@ def check_overlap(locus, blacklist, fraction, flanking_distance=0):
         cond = overlap_len / locus_len > fraction
     else:
         cond = overlap_len / locus_len >= fraction
-    # old reciprocal AND: both query and blacklist entry had to be covered
-    # if fraction == 0:
-    #     cond = (overlap_len / locus_len > fraction) & (overlap_len / bl_lengths > fraction)
-    # else:
-    #     cond = (overlap_len / locus_len >= fraction) & (overlap_len / bl_lengths >= fraction)
-    # old non-reciprocal OR: either side covered sufficed
-    # if fraction == 0:
-    #     cond = (overlap_len / locus_len > fraction) | (overlap_len / bl_lengths > fraction)
-    # else:
-    #     cond = (overlap_len / locus_len >= fraction) | (overlap_len / bl_lengths >= fraction)
+
     logger.debug(f"cond:{cond}")
 
     if cond.any():
@@ -1488,7 +1455,6 @@ def main():
     # Access the input and output file names
     input_file = args.input
     outgroup_genome = args.outgroup
-    # query_path = args.queries
     reference = args.reference
     regions_for_mapping_file = args.regions_for_mapping
     flanking_distance = int(args.flankingdistance)
@@ -1557,22 +1523,6 @@ def main():
                 else:
                     passed_lines.append(line)
 
-                # old: also required ingroup coordinate overlap before filtering
-                # if blacklisted_outgroup:
-                #     ingroup_reference_index = lines[0].split("\t").index(f"{reference}")
-                #     reference_insertion_coords = line.split("\t")[ingroup_reference_index]
-                #     r_chrom, r_start, r_end, _ = reference_insertion_coords.split(",")[:4]
-                #     reference_insertion_coords_formatted = f"{r_chrom}:{r_start}-{r_end}"
-                #     blacklisted_ingroup = check_overlap(reference_loci_region_dict[reference_insertion_coords_formatted],
-                #                                         blacklisted_coordinates_ingroup, 0)
-                #     if blacklisted_ingroup:  # remove only if outgroup locus and ingroup locus is blacklisted
-                #         removed_loci.append((outgroup_locus, reference_loci_region_dict[reference_insertion_coords_formatted]))
-                #         logger.info(
-                #             f"Outgroup locus {outgroup_locus} and reference locus {reference_insertion_coords} are blacklisted. Skipping indel verification...")
-                #     else:
-                #         passed_lines.append(line)
-                # else:
-                #     passed_lines.append(line)
 
         except FileNotFoundError:
             logger.info(f"Blacklist file for {reference} doesn't (yet) exist. Skipping blacklist filtering...")
@@ -1610,7 +1560,7 @@ def main():
             if line:
                 logger.info(f"Align flanks and insertion for {line}")
 
-                # Align EVE candidates and calucalte scores
+                # Align EVEs and calucalte scores
                 query_taxa_dict = align_flanks_and_insertion(passed_lines[0], line, outgroup_genome, outgroup_path,
                                                             reference,
                                                             flanking_distance, reference_loci_region_dict,

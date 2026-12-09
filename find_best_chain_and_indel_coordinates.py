@@ -45,8 +45,7 @@ def parse_chain_file(file_path, min_chain_score):
         if current_key:
             chain_dict[current_key] = current_data
 
-    # with open("/projects/project-aschleiter/src/master_scripts/chain_dict.txt", "a") as f:
-    #    json.dump(chain_dict, f, indent=2)
+
     return chain_dict
 
 
@@ -73,9 +72,6 @@ def filter_dict(chains_dict, viral_hits):
                         virus_chains_dict[hit_key].append(key)
                     else:
                         virus_chains_dict[hit_key] = [key]
-
-    # with open("/projects/project-aschleiter/src/master_scripts/virus_chains_dict.txt", "a") as f:
-    #    json.dump(virus_chains_dict, f, indent=2)
 
     end = time.time()
     print(f"Time in minutes for filtering dictionary: {(end - start) / 60}")
@@ -365,7 +361,6 @@ def main():
         help="The number of bases by which to increase the calculated up- and downstream coordinates in the outgroup."
     )
 
-    # Parse the command-line arguments
     args = parser.parse_args()
 
     # Access the input and output file names

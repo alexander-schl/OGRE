@@ -326,10 +326,6 @@ def main():
 
                 coords = coord_dict.get(species, set())
 
-                # old: skip entries without ingroup coords
-                # if not coords:
-                #     continue
-
                 if coords:
                     coord_intervals = [split_coord(c) for c in coords]
                     coord_intervals = merge_viral_coords(

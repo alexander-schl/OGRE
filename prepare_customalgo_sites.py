@@ -106,14 +106,6 @@ def main():
         print(f"Finished preparing sites for {filepath}")
 
 
-    # result = subprocess.run(command, shell=True, capture_output=True, text=True)
-    # if result.returncode == 0:
-    #     pass
-    # else:
-    #     print("Error:", result.stderr)
-
-    # sites = result.stdout.splitlines()
-    # print(sites[:10])
 
     with open(queries_path) as file:
         bats = file.read().splitlines()
@@ -168,7 +160,6 @@ def main():
         bat_header += f"\t{bat}"
 
     for site in sites_dict:
-        #print(sites_dict[site].values())
         values = list(sites_dict[site].values())
         values[5] = "$".join(values[5])
         line = "\t".join(list(values))
