@@ -261,76 +261,6 @@ def map_insertions(tree, taxa_insertions, insertions_loci, mode="strict"):
             )
 
         # ============================================================
-        # ------------------------ MEDIUM ----------------------------
-        # ============================================================
-        elif mode == "medium":
-
-            # --- special case: single + taxon ---
-            if len(positive_taxa) == 1:
-                node = tree & positive_taxa[0]
-                mrcas = [node]
-                current_taxa = {positive_taxa[0]}
-
-            else:
-                pos_set = set(positive_taxa)
-                neg_set = set(absent_taxa)
-
-                # -------- Find valid starting node (Node A) --------
-                candidate_nodes = []
-
-                for node in tree.traverse("postorder"):
-                    leaves = {leaf.name for leaf in node.iter_leaves()}
-
-                    plus = len(leaves & pos_set)
-                    minus = len(leaves & neg_set)
-
-                    if plus > 0 and minus == 0:
-                        candidate_nodes.append((node, plus))
-
-                if not candidate_nodes:
-                    continue
-
-                # pick node with maximum + taxa
-                max_plus = max(p for _, p in candidate_nodes)
-                best_nodes = [n for n, p in candidate_nodes if p == max_plus]
-
-                if len(best_nodes) > 1:
-                    logger.warning(
-                        f"Ambiguous starting MRCA for {insertions_loci[i]}, skipping."
-                    )
-                    continue
-
-                current_mrca = best_nodes[0]
-                mrcas = [current_mrca]
-
-                # -------- Expand upwards --------
-                while True:
-                    parent = current_mrca.up
-                    if parent is None or parent == root:
-                        break
-
-                    parent_leaves = {leaf.name for leaf in parent.iter_leaves()}
-                    current_leaves = {leaf.name for leaf in current_mrca.iter_leaves()}
-
-                    gained = parent_leaves - current_leaves
-
-                    if not gained:
-                        break
-
-                    plus = len(gained & pos_set)
-                    minus = len(gained & neg_set)
-
-                    if plus >= minus:
-                        current_mrca = parent
-                        mrcas.append(current_mrca)
-                    else:
-                        break
-
-                current_taxa = {
-                    leaf.name for node in mrcas for leaf in node.iter_leaves()
-                }
-
-        # ============================================================
         # ---------------------- ASSIGNMENT --------------------------
         # ============================================================
         share = Fraction(1, len(mrcas))
@@ -402,13 +332,11 @@ def main():
 
     parser.add_argument(
         "--mode",
-        choices=["strict", "medium", "loose"],
+        choices=["strict", "loose"],
         default="strict",
         help=(
             "Mapping mode:\n"
             "  strict  - Disallow any '-' taxa in MRCA or expansion (default).\n"
-            "  medium  - Start from the most basal node with only '+' taxa, then expand "
-            "if newly included taxa satisfy '+' >= '-'.\n"
             "  loose   - Allow initial '-' taxa but prevent adding new ones during expansion."
         )
     )
