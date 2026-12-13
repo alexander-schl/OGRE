@@ -28,7 +28,7 @@ GENOME_2BIT="/beegfs/projects/hillerlab/genome/gbdb-HL/{species}/{species}.2bit"
 CHROM_SIZES="/projects/hillerlab/genome/gbdb-HL/{species}/chrom.sizes"
 
 # Alignment chains reference -> outgroup (reference is the target/first genome), used in step 2.
-CHAIN_REF_TO_OG="/projects/project-aschleiter/viruses/bats/chains/bat_to_{outgroup}_chains/{species}.100k.chain.swapped"
+CHAIN_REF_TO_OG="/projects/hillerlab/genome/gbdb-HL/{species}/lastz/vs_{outgroup}/axtChain/{species}.{outgroup}.allfilled.chain.gz"
 # Alignment chains outgroup -> ingroup species (outgroup is the target/first genome).
 # Used in steps 3, 5 and 7. Steps 5 and 7 must use the same file, because step 7
 # looks up the chain IDs chosen in step 5.
