@@ -39,6 +39,18 @@ cp bash_scripts/config.example.sh bash_scripts/config.sh   # then edit config.sh
 Path templates may contain `{species}` and `{outgroup}`, e.g.
 `/genomes/{species}/{species}.2bit` or `/chains/{outgroup}_to_{species}.chain.gz`.
 
+## Test data
+`test_files/` contains a test dataset of 27 Vespertilionidae bats with *Rhinolophus ferrumequinum* (`HLrhiFer5`) as outgroup:
+the species list (`vesper_bats.list`), the test EVEs of every reference (`{species}_eves.tsv`) and the time-scaled species tree
+(`tree21fam_vesper_time_scaled.tree`). `config.example.sh` already points `REFERENCE_LIST`, `QUERY_LIST`, `OUTGROUP`,
+`REGIONS_DIR` and `TREE` to these files, so to run the test data you only have to supply the paths to the genome
+assemblies and alignment chains of these species:
+
+- `GENOME_2BIT`
+- `CHROM_SIZES`
+- `CHAIN_REF_TO_OG`
+- `CHAIN_OG_TO_SPECIES`
+
 # Running OGRE
 Run the step scripts one after another, from step 1 to step 8, all from the same analysis directory and with the `ogre` environment activated:
 
@@ -50,4 +62,12 @@ bash /path/to/ogre/bash_scripts/step8.sh
 ```
 
 Each step uses the output of the previous one, so start a step only after the previous step has finished successfully, including all of its `para` jobs.
+
+# References
+- The test tree (`test_files/tree21fam_vesper_time_scaled.tree`) with 27 Vespertilionidae bats and *Rhinolophus ferrumequinum*
+  was pruned from the tree published in:
+
+  Morales, A. E., Liang, Y., Thomas, W. R., Leushkin, E. V., Castellanos, F. X., Larkin, D. M., ... & Teeling, E. C. (2026).
+  Reference genomes and fossils revise bat family phylogeny and biogeography. *Nature*, 1-12.
+  https://www.nature.com/articles/s41586-026-11007-3
 
