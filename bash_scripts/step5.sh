@@ -9,7 +9,11 @@ query_bat_list="$QUERY_LIST"
 
 while IFS= read -r bat; do
   {
-        mkdir "${bat}/all_virusregions_${bat}_in_${outgroup}_vs${queries}"
+        if [[ ! -s "${bat}/reciprocal_chain_test/virusregions_passed.bed" ]]; then
+                echo "WARNING: no EVEs of $bat passed the reciprocal chain test — skipping" >&2
+                continue
+        fi
+        mkdir -p "${bat}/all_virusregions_${bat}_in_${outgroup}_vs${queries}"
 
         split -l 2000 -d -a 3 "${bat}/reciprocal_chain_test/virusregions_passed.bed" "${bat}/reciprocal_chain_test/virusregions_passed_"
      
