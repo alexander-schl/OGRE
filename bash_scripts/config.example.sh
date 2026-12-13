@@ -12,14 +12,15 @@ OGRE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 # Species used as reference (one per line). The order determines the blacklist
 # priority in step 7: earlier references "claim" shared EVEs first.
-REFERENCE_LIST="vesper_bats.list"
-# Ingroup species in which presence/absence of each EVE is determined (one per line).
-QUERY_LIST="vesper_bats.list"
+REFERENCE_LIST="${OGRE_DIR}/test_files/vesper_bats.list"
+# Ingroup species in which presence/absence of each EVE is determined (one per line). 
+# It makes sense to use the same file as in REFERENCE_LIST
+QUERY_LIST="${OGRE_DIR}/test_files/vesper_bats.list"
 # Name of the designated outgroup species.
 OUTGROUP="HLrhiFer5"
 
 # Directory with the EVEs of every reference: ${REGIONS_DIR}{species}_eves.tsv
-REGIONS_DIR="/projects/project-aschleiter/viruses/bats/regions_for_mapping_no_toga2/"
+REGIONS_DIR="${OGRE_DIR}/test_files/"
 # Time-scaled species tree (branch lengths in My).
 TREE="/projects/project-aschleiter/viruses/bats/tree/tree21fam_vesper_time_scaled.tree"
 
