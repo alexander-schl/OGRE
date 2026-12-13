@@ -14,6 +14,12 @@ def parse_args():
         "-i", "--input", required=True, help="Path to evidence file"
     )
     parser.add_argument(
+        "--candidates",
+        default="./{species}/{species}_eves.tsv",
+        help="Path template of the EVE candidates of every species, with placeholder {species} "
+             "(default: ./{species}/{species}_eves.tsv)"
+    )
+    parser.add_argument(
         "--debug", action="store_true", help="Enable debug logging"
     )
     return parser.parse_args()
@@ -59,8 +65,8 @@ def overlaps(start1, end1, start2, end2):
 # Load eve_candidates
 # ----------------------------
 
-def load_eve_candidates(species):
-    path = f"./{species}/{species}_eve_candidates.tsv"
+def load_eve_candidates(species, path_template):
+    path = path_template.format(species=species)
 
     if not os.path.exists(path):
         return {}
@@ -120,7 +126,7 @@ def main():
 
     # Load eve candidates
     print(f"Loading eve_candidates for {len(species_set)} species...")
-    eve_db = {sp: load_eve_candidates(sp) for sp in species_set}
+    eve_db = {sp: load_eve_candidates(sp, args.candidates) for sp in species_set}
 
     log_fh = open(logfile, "w") if debug else None
 

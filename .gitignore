@@ -298,3 +298,4 @@ http-client.private.env.json
 .vscode
 Snakefile
 config.yaml
+bash_scripts/config.sh

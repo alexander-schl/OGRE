@@ -23,6 +23,18 @@ logger = logging.getLogger(__name__)
 # Cache of parsed chain files: {chain_file_path: {chain_id (int): (header, blocks)}}
 _chain_cache = {}
 
+# Path templates with {species} / {outgroup} placeholders, set from the CLI in main()
+PATHS = {
+    "genome_2bit": None,  # e.g. /genomes/{species}/{species}.2bit
+    "chrom_sizes": None,  # e.g. /genomes/{species}/chrom.sizes
+    "chain": None,        # outgroup -> species chains, e.g. /chains/{outgroup}_to_{species}.chain.gz
+}
+
+
+def fmt(template_key, species, outgroup=None):
+    """Fill the path template PATHS[template_key] for the given species (and outgroup)."""
+    return PATHS[template_key].format(species=species, outgroup=outgroup)
+
 
 def setup_logger(logfile_path: str, verbose: bool = False):
     """If set to DEBUG, the sequences of the semi-global alignment are printed out. Writes lots of lines..."""
@@ -127,7 +139,7 @@ def get_seq(genome, chr, start, end, strand, description):
         Parameters:
         ----------
         genome : str
-            Path to the .2bit genome file (e.g. "/beegfs/projects/hillerlab/genome/gbdb-HL/hg38/hg38.2bit").
+            Path to the .2bit genome file (e.g. "/genomes/hg38/hg38.2bit").
         chr : str
             Chromosome name  (e.g. "chr1").
         start : int
@@ -158,12 +170,13 @@ def get_seq(genome, chr, start, end, strand, description):
 
     # twoBitToFa sometimes doesn't retrieve a record
     attempts = 0
+    # .name holds the bare "chr:start-end" of the extracted region (independent of the genome file name)
     seq_record = SeqRecord(Seq(""), id=f"{os.path.basename(genome).split('.')[0]}_None",
-                           description=description)
+                           name="None", description=description)
     while attempts < 3:
         try:
             seq_record = SeqRecord(seq, id=f"{os.path.basename(genome).split('.')[0]}_{result[0][1:]}",
-                                   description=description)
+                                   name=result[0][1:], description=description)
             attempts = 3
         except:
             attempts += 1
@@ -196,7 +209,7 @@ def align_with_parasail(s1, s2, align_viral_region=False):
     s2seq = str(s2.seq)
     len_longer_seq = max(len(s1seq), len(s2seq))
 
-    matrix = parasail.Matrix(MATRIX)
+    matrix = parasail.Matrix(str(MATRIX))
 
     if align_viral_region:
         result = parasail.sg_dx_trace(s1seq, s2seq, 400, 30, matrix)
@@ -485,7 +498,7 @@ def align_chain_flanks(
     Sets 'score_upstream', 'flankup_coords', 'score_downstream', 'flankdown_coords',
     and 'flank_failed' in query_taxa_dict in-place.
     """
-    outgroup_genome = f"/beegfs/projects/hillerlab/genome/gbdb-HL/{outgroup_name}/{outgroup_name}.2bit"
+    outgroup_genome = fmt("genome_2bit", outgroup_name, outgroup_name)
     flank_window = max_flank_step_number * int(flanking_distance)
     min_ungapped = int(flanking_distance)  # require at least one step's worth of bases
 
@@ -510,10 +523,7 @@ def align_chain_flanks(
             query_taxa_dict[query_taxon]["flankdown_coords"] = None
             continue
 
-        chain_file = (
-            f"/projects/hillerlab/genome/gbdb-HL/{outgroup_name}/lastz/"
-            f"vs_{query_taxon}/axtChain/{outgroup_name}.{query_taxon}.allfilled.chain.gz"
-        )
+        chain_file = fmt("chain", query_taxon, outgroup_name)
 
         chain_header, chain_blocks = get_chain_by_id(chain_file, chain_id)
         if chain_header is None:
@@ -526,7 +536,7 @@ def align_chain_flanks(
             query_taxa_dict[query_taxon]["flankdown_coords"] = None
             continue
 
-        query_genome = f"/beegfs/projects/hillerlab/genome/gbdb-HL/{query_taxon}/{query_taxon}.2bit"
+        query_genome = fmt("genome_2bit", query_taxon, outgroup_name)
 
         t_chr = chain_header.split()[2]
         if t_chr != outgroup_chr:
@@ -783,7 +793,7 @@ def align_flanks_and_insertion(header, line, outgroup_name, outgroup_path, refer
     for i, query_coords in enumerate(line[6:]):
         # print(i)
         try:
-            query_genome = f"/beegfs/projects/hillerlab/genome/gbdb-HL/{query_taxa[i]}/{query_taxa[i]}.2bit"
+            query_genome = fmt("genome_2bit", query_taxa[i], outgroup_name)
         except IndexError:
             pprint.pprint(query_taxa)
             logger.error(f"{i} does not exist in {query_taxa}!")
@@ -893,7 +903,7 @@ def align_flanks_and_insertion(header, line, outgroup_name, outgroup_path, refer
             if query_taxa_dict[query_taxa[i]]["score_upstream"] < flanking_score or query_taxa_dict[query_taxa[i]][
                 "score_downstream"] < flanking_score:
                 query_seq_middle_coords_extended = f"{query_chr}:{query_start_new}-{query_end_new}"
-                query_genome = f"/beegfs/projects/hillerlab/genome/gbdb-HL/{query_taxa[i]}/{query_taxa[i]}.2bit"
+                query_genome = fmt("genome_2bit", query_taxa[i], outgroup_name)
                 query_seq_middle_extended = get_seq(query_genome, query_chr, query_start_new, query_end_new,
                                                     query_strand,
                                                     "middle_extended")
@@ -908,7 +918,7 @@ def align_flanks_and_insertion(header, line, outgroup_name, outgroup_path, refer
 
     # compare inserted sequences of queries against query where originally EVEs were found
     ref_query_middle = query_taxa_dict[reference]["query_seq_middle"]
-    ref_query_middle_coords = str(query_taxa_dict[reference]["query_seq_middle"].id).split("_",1)[1]
+    ref_query_middle_coords = str(query_taxa_dict[reference]["query_seq_middle"].name)
     query_taxa_dict[reference]["viral_alignment_coords"] =  ref_query_middle_coords
     for i in range(len(query_seqs_middle)):
         if query_taxa_dict[query_taxa[i]].get("flank_failed", False):
@@ -966,7 +976,7 @@ def align_flanks_and_insertion(header, line, outgroup_name, outgroup_path, refer
 
     # append the outgroup, only the insertion will later decide if the insertion is present in the outgroup
     outgroup_middle_score, aln_start, aln_end = align_with_parasail(ref_query_middle, outgroup_seq_middle, True)
-    outgroupname = os.path.basename(os.path.dirname(outgroup_path))
+    outgroupname = outgroup_name
     query_taxa_dict[outgroupname] = dict()
 
     outgroup_middle_coords = f"{outgroup_chr}:{outgroup_upstream_coord}-{outgroup_downstream_coord}"
@@ -1168,9 +1178,6 @@ def verfiy_indel(list_of_query_taxa_dict, evidence_header, output, flanking_scor
                     final_score = "~"
                     result = "?"
 
-                # try:
-                if key == "HLrhiFer5":
-                    pass
                 try:
                     # line += f"{key}_{result}\t{final_score:.2f}\t{score_up:.2f}\t{key}_{query_taxa_dict[key]["flankup_coords"]}\t{score_down:.2f}\t{key}_{query_taxa_dict[key]["flankdown_coords"]}\t{score_middle:.2f}\t{key}_{query_taxa_dict[key]["middle_coords"]}\t"
                     line += (
@@ -1206,12 +1213,11 @@ def get_chrom_sizes(query_species_list):
     :param query_species_list: List of query species
     :return: Dictionary with query species as keys and dictionaries with chromosome names as keys.
     """
-    genome_path = Path("/projects/hillerlab/genome/gbdb-HL")
     chrom_sizes_dict = dict()
 
     for query_species in query_species_list:
         chrom_sizes_dict[query_species] = dict()
-        chrom_file = genome_path / query_species / "chrom.sizes"
+        chrom_file = Path(fmt("chrom_sizes", query_species))
         with chrom_file.open(encoding="utf-8") as file:
             lines = file.read().splitlines()
         for line in lines:
@@ -1315,10 +1321,7 @@ def _preload_needed_chains(passed_lines, outgroup_name):
                 continue
             coord_parts = fields[6 + i].split(",")
             if len(coord_parts) > 4 and coord_parts[4] not in ("", "None"):
-                chain_file = (
-                    f"/projects/hillerlab/genome/gbdb-HL/{outgroup_name}/lastz/"
-                    f"vs_{taxon}/axtChain/{outgroup_name}.{taxon}.allfilled.chain.gz"
-                )
+                chain_file = fmt("chain", taxon, outgroup_name)
                 needed.setdefault(chain_file, set()).add(int(coord_parts[4]))
 
     for chain_file, chain_ids in needed.items():
@@ -1449,6 +1452,31 @@ def main():
         help="The number of bases by which up- and downstream coordinates in the outgroup were calculated in step 2 of OGRE. Needed for shifting flank to EVE insertion point."
     )
 
+    parser.add_argument(
+        "--genome_2bit",
+        type=str,
+        required=True,
+        help="Path template of the .2bit genome of every species, with placeholder {species}, "
+             "e.g. '/genomes/{species}/{species}.2bit'."
+    )
+
+    parser.add_argument(
+        "--chrom_sizes",
+        type=str,
+        required=True,
+        help="Path template of the chrom.sizes file of every species, with placeholder {species}, "
+             "e.g. '/genomes/{species}/chrom.sizes'."
+    )
+
+    parser.add_argument(
+        "--chain_template",
+        type=str,
+        required=True,
+        help="Path template of the outgroup-to-ingroup chain files, with placeholders {outgroup} and {species}. "
+             "Must be the same chain files used to lift the outgroup loci to the ingroup species (step 5), "
+             "because chains are looked up by ID."
+    )
+
     # Parse the command-line arguments
     args = parser.parse_args()
 
@@ -1468,7 +1496,10 @@ def main():
     extension_range = int(args.extension)
     reclassify_lqtd = args.reclassify_lqtd
     outgroup_increase= int(args.outgroup_increase)
-    
+    PATHS["genome_2bit"] = args.genome_2bit
+    PATHS["chrom_sizes"] = args.chrom_sizes
+    PATHS["chain"] = args.chain_template
+
 
     # Create .log filename based on output file
     log_file = f"{args.output}.log"
@@ -1550,8 +1581,7 @@ def main():
             file.write(f"{evidence_header}\n")
         sys.exit(0)
 
-    outgroup_path = os.path.join("/beegfs/projects/hillerlab/genome/gbdb-HL/", outgroup_genome,
-                                 f"{outgroup_genome}.2bit")
+    outgroup_path = fmt("genome_2bit", outgroup_genome, outgroup_genome)
 
     if not reclassify_lqtd:
         _preload_needed_chains(passed_lines, outgroup_genome)

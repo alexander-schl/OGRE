@@ -1,9 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-bat_list="vesper_bats.list"
-outgroup="HLrhiFer5"
-query_bat_list="vesper_bats.list"
+CONFIG="$(dirname "${BASH_SOURCE[0]}")/config.sh"
+[[ -f "$CONFIG" ]] || { echo "ERROR: $CONFIG not found. Copy config.example.sh to config.sh and adapt it." >&2; exit 1; }
+source "$CONFIG"
+
+bat_list="$REFERENCE_LIST"
+outgroup="$OUTGROUP"
+query_bat_list="$QUERY_LIST"
 sites_per_file=5
 
 while IFS= read -r bat; do
@@ -30,7 +34,7 @@ while IFS= read -r bat; do
     done < "$query_bat_list"
 
     # Prepare input file for custom algorithm
-    python /projects/project-aschleiter/src/ogre/prepare_customalgo_sites.py \
+    python ${OGRE_DIR}/prepare_customalgo_sites.py \
       -p "${outdir}"/all_virusregions_"${bat}"_in_"${outgroup}"_vs\*.tsv \
       -q "$query_bat_list" \
       -o "${bat}/${outgroup}_sites.tsv"

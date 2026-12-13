@@ -1,7 +1,11 @@
-bat_list="vesper_bats.list"
-outgroup="HLrhiFer5"
+CONFIG="$(dirname "${BASH_SOURCE[0]}")/config.sh"
+[[ -f "$CONFIG" ]] || { echo "ERROR: $CONFIG not found. Copy config.example.sh to config.sh and adapt it." >&2; exit 1; }
+source "$CONFIG"
+
+bat_list="$REFERENCE_LIST"
+outgroup="$OUTGROUP"
 queries="Vesper"
-query_bat_list="vesper_bats.list"
+query_bat_list="$QUERY_LIST"
 
 while IFS= read -r bat; do
   {
@@ -14,10 +18,10 @@ while IFS= read -r bat; do
                 for passed in "${bat}/reciprocal_chain_test/virusregions_passed_"*; do
                         {
                         base_passed=$(basename "$passed")
-                        echo python /projects/project-aschleiter/src/ogre/find_best_chain_and_indel_coordinates.py \
+                        echo python ${OGRE_DIR}/find_best_chain_and_indel_coordinates.py \
                              -i "$passed" \
                              -o "${bat}/all_virusregions_${bat}_in_${outgroup}_vs${queries}/${base_passed}_${bat}_in_${outgroup}_vs${inner_bat}.tsv" \
-                             -c "/projects/project-aschleiter/viruses/bats/chains/${outgroup}_to_bat_chains/${inner_bat}.100k.chain"
+                             -c "$(fill "$CHAIN_OG_TO_SPECIES" "$inner_bat")"
                         }
                 done
         }

@@ -17,7 +17,7 @@ REGIONS = config["regions_path"]
 
 # rule all:
 #     input:
-#         #expand(f"{PROJECT}{{bat}}/{{bat}}_eve_candidates.tsv", bat=BATS)
+#         #expand(f"{PROJECT}{{bat}}/{{bat}}_eves.tsv", bat=BATS)
 #         expand(f"{PROJECT}{{bat}}/virus_vs{OUTGROUP}_forward/virusregions_{{number}}.tsv", bat=BATS)
 rule all:
     input:
@@ -39,9 +39,9 @@ rule all:
 
 rule link_candidate_tsv:
     input:
-        f"{REGIONS}{{bat}}_eve_candidates.tsv"
+        f"{REGIONS}{{bat}}_eves.tsv"
     output:
-        f"{PROJECT}{{bat}}/{{bat}}_eve_candidates.tsv"
+        f"{PROJECT}{{bat}}/{{bat}}_eves.tsv"
     shell:
         """
         mkdir -p {PROJECT}{wildcards.bat}
@@ -54,7 +54,7 @@ rule link_candidate_tsv:
 # ---------------------------------
 # rule split_candidates:
 #     input:
-#         f"{PROJECT}{{bat}}/{{bat}}_eve_candidates.tsv"
+#         f"{PROJECT}{{bat}}/{{bat}}_eves.tsv"
 #     output:
 #         outdir = directory(f"{PROJECT}{{bat}}/virus_vs{OUTGROUP}_forward")
 #     params:
@@ -69,7 +69,7 @@ rule link_candidate_tsv:
 
 checkpoint split_candidates:
     input:
-        f"{PROJECT}{{bat}}/{{bat}}_eve_candidates.tsv"
+        f"{PROJECT}{{bat}}/{{bat}}_eves.tsv"
     output:
         directory(f"{PROJECT}{{bat}}/virus_vs{OUTGROUP}_forward/chunks")
     params:
