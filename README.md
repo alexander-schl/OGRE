@@ -4,6 +4,17 @@ Orthology-Guided Recognition of EVEs
 # Manuscript
 OGRE infers presence and phylogenetic origins of endogenous viral elements (Schleiter and Hiller, 2026)
 
+# Installation
+Create and activate the conda environment from `ogre.yml` with [mamba](https://mamba.readthedocs.io):
+
+```bash
+mamba env create -f ogre.yml
+mamba activate ogre
+```
+
+Several steps submit their jobs to a Slurm cluster via the `para` wrapper. Install it from
+[Parasol_LSF_Slurm](https://github.com/hillerlab/Parasol_LSF_Slurm) and make sure `para` is on your `PATH`.
+
 # Configuration
 All machine-specific settings live in one file that the scripts in `bash_scripts/` source:
 
@@ -28,5 +39,15 @@ cp bash_scripts/config.example.sh bash_scripts/config.sh   # then edit config.sh
 Path templates may contain `{species}` and `{outgroup}`, e.g.
 `/genomes/{species}/{species}.2bit` or `/chains/{outgroup}_to_{species}.chain.gz`.
 
-Run the steps from your analysis directory, e.g. `bash /path/to/ogre/bash_scripts/step1.sh`.
+# Running OGRE
+Run the step scripts one after another, from step 1 to step 8, all from the same analysis directory and with the `ogre` environment activated:
+
+```bash
+bash /path/to/ogre/bash_scripts/step1.sh
+bash /path/to/ogre/bash_scripts/step2.sh
+# ...
+bash /path/to/ogre/bash_scripts/step8.sh
+```
+
+Each step uses the output of the previous one, so start a step only after the previous step has finished successfully, including all of its `para` jobs.
 
