@@ -22,7 +22,7 @@ OUTGROUP="HLrhiFer5"
 # Directory with the EVEs of every reference: ${REGIONS_DIR}{species}_eves.tsv
 REGIONS_DIR="${OGRE_DIR}/test_files/"
 # Time-scaled species tree (branch lengths in My).
-TREE="/projects/project-aschleiter/viruses/bats/tree/tree21fam_vesper_time_scaled.tree"
+TREE="${OGRE_DIR}/test_files/tree21fam_vesper_time_scaled.tree"
 
 # Genome assemblies (.2bit) and chromosome sizes of every species incl. the outgroup.
 GENOME_2BIT="/beegfs/projects/hillerlab/genome/gbdb-HL/{species}/{species}.2bit"

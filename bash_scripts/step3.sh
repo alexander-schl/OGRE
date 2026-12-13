@@ -22,7 +22,7 @@ while IFS= read -r bat; do
       echo "ERROR: empty joblist for $bat — skipping" >&2
       continue
     fi
-    
+    sleep 7 # prevent multiple processes writing simultaneously
     para make "${bat}"_vs"${outgroup}"_reverse "$bat/joblist_virus_vs${outgroup}_reverse.txt" -q short -numCores 1 -memoryMb 10000
   } &
 done < "$bat_list"
