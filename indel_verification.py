@@ -1526,6 +1526,33 @@ def main():
     reference_loci_region_dict = create_reference_loci_region_dict(reference_insertion_loci,
                                                                    regions_for_mapping_file)
 
+    # Drop sites whose reference locus does not overlap any EVE. The reference locus is
+    # obtained by mapping the outgroup locus back into the reference (step 5), so it can
+    # drift away from the EVE it originated from when the chains of step 2 and step 5 are
+    # not exact inverses of each other. Such a locus has no entry in
+    # reference_loci_region_dict and there is no viral region to align against.
+    verified_lines = [lines[0]]
+    for line in lines[1:]:
+        if not line:
+            continue
+        fields = line.split("\t")
+        reference_locus = fields[reference_index].split(",")
+        try:
+            reference_key = f"{reference_locus[0]}:{int(reference_locus[1])}-{int(reference_locus[2])}"
+        except (IndexError, ValueError):
+            # Missing or non-numeric reference locus: leave it to the existing error handling
+            verified_lines.append(line)
+            continue
+        if reference_key in reference_loci_region_dict:
+            verified_lines.append(line)
+        else:
+            removed_loci.append((fields[0], ""))
+            logger.warning(
+                f"Reference locus {reference_key} of outgroup locus {fields[0]} does not overlap any EVE "
+                f"in {regions_for_mapping_file}. Skipping indel verification for this site..."
+            )
+    lines = verified_lines
+
     if blacklist_file:
         try:
             with open(blacklist_file) as file:
