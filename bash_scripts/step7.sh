@@ -13,7 +13,15 @@ tree="$TREE"
 
 while IFS= read -r bat; do
   {
-   	for i in ${bat}/indel_search/${outgroup}_sites_part_*tsv; do 
+	# Without this guard an unexpanded glob would be written into the joblist and
+	# para would run a job with a literal "*" in the input path.
+	sites_parts=( ${bat}/indel_search/${outgroup}_sites_part_*tsv )
+	if [[ ! -e "${sites_parts[0]}" ]]; then
+		echo "ERROR: no ${outgroup}_sites_part_*tsv found in ${bat}/indel_search. Did step 6 produce output for ${bat}? Skipping ${bat}..." >&2
+		continue
+	fi
+
+   	for i in "${sites_parts[@]}"; do
 	{
 		echo python ${OGRE_DIR}/indel_verification.py -i $i --outgroup ${outgroup} -f ${flank_size} -r ${bat} --blacklist blacklists/${bat}_blacklist.tsv -m ${bat}/${bat}_eves.tsv --output ${i}.out --tree ${tree} \
 			--outgroup_increase ${OUTGROUP_INCREASE} \

@@ -350,7 +350,10 @@ def main():
         "-s", "--chain_score",
         type=int,
         default=1000000,
-        help="The minimum chain score to consider the chain when identifying orthology. Default is 100000."
+        help="The minimum chain score to consider the chain when identifying orthology. Default is 1000000. "
+             "The chain file is expected to be sorted by descending score and parsing stops at the first "
+             "chain below this value, so EVEs that are only covered by lower-scoring chains (typically "
+             "those on small unplaced scaffolds) yield no hits at all."
     )
 
     parser.add_argument(

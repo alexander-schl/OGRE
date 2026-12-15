@@ -15,6 +15,13 @@ while IFS= read -r bat; do
     # Resolve the output directory (expand glob once)
     outdir=$(echo "${bat}"/all_virusregions_"${bat}"_in_"${outgroup}"_vs*)
 
+    # Without this guard the glob above stays literal and the step fails further
+    # down with a confusing "No such file or directory" for a path containing "*".
+    if [[ ! -d "$outdir" ]]; then
+      echo "ERROR: no all_virusregions_${bat}_in_${outgroup}_vs* directory for ${bat}. Did step 5 produce output for ${bat}? Skipping ${bat}..." >&2
+      exit 0
+    fi
+
     # Loop over each inner_bat from query list
     while IFS= read -r inner_bat; do
       {
