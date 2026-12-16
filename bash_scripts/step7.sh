@@ -11,7 +11,10 @@ para_job_suffix="_indel_verification"
 para_blacklisting="blacklisting"
 tree="$TREE"
 
-while IFS= read -r bat; do
+# The species list is read on fd 3 so that no command inside the loop can consume
+# a line from it by reading stdin (para, or a command substitution that ends up
+# empty, would otherwise silently eat the next species).
+while IFS= read -r bat <&3; do
   {
 	# Without this guard an unexpanded glob would be written into the joblist and
 	# para would run a job with a literal "*" in the input path.
@@ -41,12 +44,20 @@ if [ ! -e "${bat}/${bat}${para_job_suffix}.time" ]; then
     exit 1
 fi
 
+# Without this guard "head -n 1 $(ls ...)" below would get an empty argument list
+# and read from stdin instead, writing whatever it finds there into the evidence file.
+out_files=( ${bat}/indel_search/*.tsv.out )
+if [[ ! -e "${out_files[0]}" ]]; then
+	echo "ERROR: no *.tsv.out found in ${bat}/indel_search although para reported success. Stale para state for ${bat}${para_job_suffix}? Skipping ${bat}..." >&2
+	continue
+fi
+
 # sed ensures newline
-head -n 1 $(ls ${bat}/indel_search/*.tsv.out | head -n 1) | sed -e '$a\' > ${bat}/${bat}_evidence.txt
-for file in ${bat}/indel_search/*.tsv.out; do tail -n +2 "$file"; done >> ${bat}/${bat}_evidence.txt
+head -n 1 "${out_files[0]}" | sed -e '$a\' > ${bat}/${bat}_evidence.txt
+for file in "${out_files[@]}"; do tail -n +2 "$file"; done >> ${bat}/${bat}_evidence.txt
 
 python ${OGRE_DIR}/update_evalues.py -i ./${bat}/${bat}_evidence.txt
 
 python ${OGRE_DIR}/blacklist.py -i ${bat}/${bat}_evidence.updated.txt --overlapped ${bat}/indel_search/${outgroup}_sites_part_\\*tsv.out.removed_loci -o blacklists -r ${bat} --verbose
 
-}; done < ${bat_list}
+}; done 3< ${bat_list}

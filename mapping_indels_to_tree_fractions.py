@@ -52,6 +52,9 @@ def prepare_insertions(input_file, evalue):
 
     lines = [l.split("\t") for l in lines]
     header_queries = ""
+    if not lines or not lines[0] or not lines[0][0].startswith("viral_indel_locus"):
+        logger.warning(f"{input_file} has no evidence header. Skipping this input file...")
+        return dict(), []
     if lines[0][0].startswith("viral_indel_locus"):
         header_queries = lines[0]
         # filter for query names
@@ -86,14 +89,11 @@ def prepare_insertions(input_file, evalue):
         length = int(end) - int(start)
         logger.debug(f"Index {i}\tlength_{length};{v[0]}")
 
-    # create empty dict with bats as keys
-    insertion_matrix = dict()
-    insertion = insertions[0]
-    for i in range(1, len(insertion)):
-        # key = insertion[i].split("_")[0]
-        # header file is one element short because it does not viral_indel_locus
-        key = header_queries[i - 1]
-        insertion_matrix[key] = []
+    # create empty dict with bats as keys. Built from the header rather than from
+    # the first insertion, so that an evidence file without any insertions still
+    # yields the full set of keys instead of raising an IndexError. The header is
+    # one element short of an insertion row because it has no viral_indel_locus.
+    insertion_matrix = {key: [] for key in header_queries}
 
     # fill insertion dict with insertions
     indel_presences_locus = [x[1:] for x in insertions]
@@ -392,6 +392,13 @@ def main():
 
     for i, input_file in enumerate(input_files):
         insertion_matrix, insertions_loci = prepare_insertions(input_file, evalue)
+
+        # An evidence file can legitimately end up without any insertion to map: it may
+        # hold no sites at all, or none that are absent in the outgroup. Such a file
+        # contributes nothing to the summed node map, so skip it instead of mapping it.
+        if not insertions_loci:
+            logger.info(f"No insertions to map in {input_file}. Skipping this input file...")
+            continue
 
         # Map insertions
         node_insertion_map, logging_results = map_insertions(tree, insertion_matrix, insertions_loci, mode=args.mode)
